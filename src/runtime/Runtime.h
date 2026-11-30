@@ -66,6 +66,7 @@ public:
 
     gl::Fbo& fbo(const std::string& key, int w, int h, GLenum format = GL_RGBA8);
     TexRef mediaTexture(const Document& doc, const Uid& mediaUid);
+    bool mediaMissing(const Uid& mediaUid) const;   // the file could not be read: needs relinking
     TexRef fit(TexRef source, gl::Fbo& target);   // letterboxes a texture into a target
 
     // ── Graph evaluation (section 7.2) ──
@@ -80,7 +81,7 @@ public:
     const Readback& readback(const TexRef& tex);
 
     // ── Compositor (section 7.3) ──
-    TexRef composite(const Document& doc, float time, int w, int h);
+    TexRef composite(const Document& doc, const Uid& timelineUid, float time, int w, int h);
 
     // Live values: computed outputs and linked inputs, per Parameter uid.
     const LiveValue* liveValue(const Uid& paramUid) const;
@@ -103,6 +104,7 @@ private:
         int w = 0, h = 0;
         std::string path;
         const std::string* data = nullptr;
+        bool missing = false;
     };
     std::unordered_map<Uid, MediaTex> media_;
     std::unordered_map<GLuint, Readback> readbacks_;

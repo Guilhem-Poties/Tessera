@@ -8,6 +8,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace tessera {
@@ -24,6 +25,10 @@ struct EditorState {
     // Saved with the project and part of undo snapshots.
     std::unordered_map<Uid, Vec2> nodePositions;
 
+    // Node display: collapsed to their header, or with the preview hidden.
+    std::unordered_set<Uid> collapsedNodes;
+    std::unordered_set<Uid> hiddenPreviews;
+
     // Graph editor
     std::unordered_map<Uid, GraphView> graphViews;
     std::vector<Uid> openGraphs;
@@ -33,15 +38,18 @@ struct EditorState {
     Uid selection;
     Uid selectedFolder;
 
-    // Playback
+    // Playback, on the timeline shown in the Timeline panel
+    Uid activeTimeline;
     float playhead = 0;
     PlayState playState = PlayState::Paused;
     float holdRemaining = 0;
     bool loopEnabled = false;
 
     // Timeline view
-    float timelineZoom = 48;   // pixels per second
+    float timelineZoom = 30;   // pixels per second
     float timelineScroll = 0;  // seconds at the left edge
+    bool beatMode = false;     // ruler, timecode and snapping in beats instead of seconds
+    float bpm = 120;
 
     // Output
     int outputWidth = 640, outputHeight = 360;

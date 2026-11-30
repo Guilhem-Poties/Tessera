@@ -25,8 +25,9 @@ public:
     void pause(EditorState& ed) const;
     void seek(EditorState& ed, float time) const;
 
-    static const Loop* activeLoop(const Model& model);
-    static float timelineEnd(const Model& model);
+    // Steps one frame (1/fps) or jumps to the previous / next marker.
+    void step(EditorState& ed, int frames, float fps = 60.0f) const;
+    void jumpToMarker(const Document& doc, EditorState& ed, int direction) const;
 
 private:
     std::unordered_map<Uid, float> previous_;   // last value per CuePoint

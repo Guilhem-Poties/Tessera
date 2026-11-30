@@ -149,9 +149,12 @@ struct Parameter {
 };
 
 // ── Timeline ───────────────────────────────────────────────
+// A project can hold several timelines (shows); Project.timelineUid is the
+// one it opens on.
 struct Timeline {
     Uid uid;
-    template <class S, class F> static void fields(S& self, F&& f) { T_FIELD(uid); }
+    std::string name;
+    template <class S, class F> static void fields(S& self, F&& f) { T_FIELD(uid); T_FIELD(name); }
 };
 
 struct Track {
@@ -170,7 +173,7 @@ inline constexpr const char* kStartModeContinuous = "Continuous";
 
 struct Clip {
     Uid uid;
-    Uid sourceUid;   // -> Graph, Media or Shader (effect clip)
+    Uid sourceUid;   // -> Graph, Media or Shader (generator: content clip, filter: effect clip)
     float start = 0, duration = 8;
     std::string startMode = kStartModeFromClip;
     BlendMode blendMode = BlendMode::Normal;   // overrides the track's mode when it isn't Normal
@@ -215,7 +218,10 @@ struct HoldPoint {
 struct Loop {
     Uid uid;
     float start = 0, end = 8;
-    template <class S, class F> static void fields(S& self, F&& f) { T_FIELD(uid); T_FIELD(start); T_FIELD(end); }
+    Uid timelineUid;   // -> Timeline
+    template <class S, class F> static void fields(S& self, F&& f) {
+        T_FIELD(uid); T_FIELD(start); T_FIELD(end); T_FIELD(timelineUid);
+    }
 };
 
 #undef T_FIELD
@@ -341,7 +347,9 @@ struct Model {
     const Link* linkInto(const Uid& targetParam) const;
     Uid nodeTypeFor(const Uid& backingUid) const;   // the NodeType backed by a Shader/Media/Converter
     const Converter* converterFor(ParamType toType) const;
-    std::vector<const Track*> tracksBottomToTop() const;
+    std::vector<const Track*> tracksBottomToTop(const Uid& timelineUid) const;
+    const Loop* loopOf(const Uid& timelineUid) const;   // the first loop of a timeline
+    float timelineEnd(const Uid& timelineUid) const;    // end of its last clip or marker
 };
 
 inline bool isBuiltinPath(const std::string& path) { return path.rfind("tessera://", 0) == 0; }

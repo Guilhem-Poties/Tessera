@@ -111,6 +111,7 @@ TexRef Runtime::mediaTexture(const Document& doc, const Uid& mediaUid) {
             stbi_image_free(decoded);
         } else {
             t.w = 320; t.h = 180; px = placeholder(t.w, t.h, {0.8f, 0.1f, 0.6f});   // missing: needs relinking
+            t.missing = true;
         }
     } else {
         // Video / audio: no decoder in the prototype.
@@ -119,6 +120,11 @@ TexRef Runtime::mediaTexture(const Document& doc, const Uid& mediaUid) {
     }
     t.tex = upload(px.data(), t.w, t.h);
     return {t.tex, t.w, t.h};
+}
+
+bool Runtime::mediaMissing(const Uid& mediaUid) const {
+    auto it = media_.find(mediaUid);
+    return it != media_.end() && it->second.missing;
 }
 
 } // namespace tessera

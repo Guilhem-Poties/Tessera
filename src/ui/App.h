@@ -58,20 +58,28 @@ private:
     void updateTitle();
 
     GLFWwindow* window_ = nullptr;
+    bool focusProjectTab_ = true;
     std::string lastTitle_;
 };
 
 namespace ui {
-void applyTheme();
-void drawAssetsPanel(App& app);
+// Panels. The project panel's three tabs are three windows docked together.
+void drawProjectTab(App& app);
+void drawLibraryTab(App& app);
+void drawGraphsTab(App& app);
 void drawGraphEditor(App& app);
 void drawInspector(App& app);
 void drawDataModelView(App& app);
 void drawOutputMonitor(App& app);
 void drawTimeline(App& app);
 
-// Draws the parameters owned by `owner` with their modules; commits edits.
-void drawParams(App& app, const Uid& owner);
+// Inspector rows for the parameters owned by `owner` (inputs, or outputs);
+// commits edits.
+void drawParams(App& app, const Uid& owner, bool outputs = false);
+int countParams(App& app, const Uid& owner, bool outputs = false);
+
+// Adds a node for an asset (NodeType, Shader, Media or Converter) to the open graph.
+void addNodeToActiveGraph(App& app, const Uid& asset);
 
 // Drag and drop of model uids between panels.
 inline constexpr const char* kUidPayload = "TESSERA_UID";

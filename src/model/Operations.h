@@ -43,11 +43,13 @@ Uid addMedia(Document& doc, const Uid& folderUid, const std::string& path, Kind 
              float duration, FileData data);
 
 // ── Timeline ──
-Uid addTrack(Document& doc);
+Uid addTimeline(Document& doc, const std::string& name);   // with two tracks
+Uid addTrack(Document& doc, const Uid& timelineUid);
 Uid addClip(Document& doc, const Uid& trackUid, const Uid& sourceUid, float start, float duration);
 Uid addEffect(Document& doc, const Uid& clipUid, const Uid& shaderUid);
 void moveEffect(Document& doc, const Uid& effectUid, int delta);
-Uid addMarker(Document& doc, float position, Kind kind, const std::string& label = {});   // Marker, CuePoint or HoldPoint
-Uid addLoop(Document& doc, float start, float end);
+// kind: Marker, CuePoint or HoldPoint
+Uid addMarker(Document& doc, const Uid& timelineUid, float position, Kind kind, const std::string& label = {});
+Uid addLoop(Document& doc, const Uid& timelineUid, float start, float end);
 
 } // namespace tessera::ops

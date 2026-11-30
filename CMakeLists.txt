@@ -33,10 +33,23 @@ target_link_libraries(imgui_lib PUBLIC glfw OpenGL::GL)
 add_library(stb INTERFACE)
 target_include_directories(stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 
+# Fonts are compiled into the binary, so the app needs no files next to it.
+set(TESSERA_ASSETS
+  ${CMAKE_SOURCE_DIR}/assets/fonts/Inter-Regular.ttf
+  ${CMAKE_SOURCE_DIR}/assets/fonts/Inter-SemiBold.ttf
+  ${CMAKE_SOURCE_DIR}/assets/fonts/lucide-subset.ttf)
+set(TESSERA_EMBEDDED ${CMAKE_BINARY_DIR}/generated/EmbeddedAssets.cpp)
+add_custom_command(
+  OUTPUT ${TESSERA_EMBEDDED}
+  COMMAND ${CMAKE_COMMAND} "-DOUTPUT=${TESSERA_EMBEDDED}" "-DINPUTS=${TESSERA_ASSETS}" -P ${CMAKE_SOURCE_DIR}/cmake/EmbedFiles.cmake
+  DEPENDS ${TESSERA_ASSETS} ${CMAKE_SOURCE_DIR}/cmake/EmbedFiles.cmake
+  COMMENT "Embedding fonts"
+  VERBATIM)
+
 # Everything but main.cpp, shared by the app and the tests.
 file(GLOB_RECURSE TESSERA_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.cpp")
 list(REMOVE_ITEM TESSERA_SOURCES "${CMAKE_SOURCE_DIR}/src/main.cpp")
-add_library(tessera_core STATIC ${TESSERA_SOURCES})
+add_library(tessera_core STATIC ${TESSERA_SOURCES} ${TESSERA_EMBEDDED})
 target_include_directories(tessera_core PUBLIC src third_party/stduuid/include)
 target_link_libraries(tessera_core PUBLIC imgui_lib glad nlohmann_json::nlohmann_json stb)
 if(WIN32)

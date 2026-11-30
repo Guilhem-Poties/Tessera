@@ -89,7 +89,10 @@ std::string Model::displayName(const Uid& uid) const {
             const Parameter* p = params.find(uid);
             return displayName(p->ownerUid) + "." + p->name;
         }
-        case Kind::Timeline: return "Timeline";
+        case Kind::Timeline: {
+            const std::string& name = timelines.find(uid)->name;
+            return name.empty() ? "Timeline" : name;
+        }
         case Kind::Track: return "Track " + std::to_string(tracks.find(uid)->order + 1);
         case Kind::Clip: return displayName(clips.find(uid)->sourceUid);
         case Kind::Effect: return displayName(effects.find(uid)->shaderUid);
@@ -135,13 +138,28 @@ const Converter* Model::converterFor(ParamType toType) const {
     return nullptr;
 }
 
-std::vector<const Track*> Model::tracksBottomToTop() const {
+std::vector<const Track*> Model::tracksBottomToTop(const Uid& timelineUid) const {
     std::vector<const Track*> out;
-    const Project* p = project();
     for (const Track& t : tracks)
-        if (!p || t.timelineUid == p->timelineUid) out.push_back(&t);
+        if (t.timelineUid == timelineUid) out.push_back(&t);
     std::stable_sort(out.begin(), out.end(), [](const Track* a, const Track* b) { return a->order < b->order; });
     return out;
+}
+
+const Loop* Model::loopOf(const Uid& timelineUid) const {
+    for (const Loop& l : loops)
+        if (l.timelineUid == timelineUid) return &l;
+    return nullptr;
+}
+
+float Model::timelineEnd(const Uid& timelineUid) const {
+    float end = 0;
+    for (const Track* t : tracksBottomToTop(timelineUid))
+        for (const Clip& c : clips)
+            if (c.trackUid == t->uid) end = std::max(end, c.start + c.duration);
+    for (const Marker& mk : markers)
+        if (mk.timelineUid == timelineUid) end = std::max(end, mk.position);
+    return end;
 }
 
 } // namespace tessera

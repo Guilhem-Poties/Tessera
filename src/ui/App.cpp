@@ -2,6 +2,7 @@
 
 #include "editor/ProjectIO.h"
 #include "model/Operations.h"
+#include "ui/Theme.h"
 
 #include <GLFW/glfw3.h>
 #include <imgui.h>
@@ -14,6 +15,7 @@ namespace tessera {
 void App::init(GLFWwindow* window) {
     window_ = window;
     rt.init();
+    ui::loadFonts();
     ui::applyTheme();
     newProject(true);
 }
@@ -33,6 +35,7 @@ void App::afterModelChange() {
     if (m.kindOf(ed.selection) == Kind::None) ed.selection = {};
     std::erase_if(ed.openGraphs, [&](const Uid& g) { return !m.graphs.contains(g); });
     if (!m.folders.contains(ed.selectedFolder) && m.project()) ed.selectedFolder = m.project()->rootFolderUid;
+    if (!m.timelines.contains(ed.activeTimeline) && m.project()) ed.activeTimeline = m.project()->timelineUid;
     for (auto it = ed.shaderBuffers.begin(); it != ed.shaderBuffers.end();)
         it = m.shaders.contains(it->first) ? std::next(it) : ed.shaderBuffers.erase(it);
 }
@@ -78,6 +81,7 @@ void App::newProject(bool demo) {
     } else {
         doc = ops::newProject("Untitled");
         ed.selectedFolder = doc.model.project()->rootFolderUid;
+        ed.activeTimeline = doc.model.project()->timelineUid;
     }
     history.reset(doc, ed);
     afterModelChange();
@@ -122,7 +126,7 @@ void App::saveProject(bool saveAs) {
 void App::runtimeFrame(float dt) {
     rt.beginFrame();
     playback.update(doc, ed, dt);
-    output = rt.composite(doc, ed.playhead, ed.outputWidth, ed.outputHeight);
+    output = rt.composite(doc, ed.activeTimeline, ed.playhead, ed.outputWidth, ed.outputHeight);
     // Evaluate the open graph for node previews, at its clip time when the
     // timeline is playing it.
     if (doc.model.graphs.contains(ed.activeGraph)) {
@@ -139,13 +143,20 @@ void App::frame(float dt) {
 
     drawMenuBar();
     drawDockspace();
-    ui::drawAssetsPanel(*this);
+    ui::drawProjectTab(*this);
+    ui::drawLibraryTab(*this);
+    ui::drawGraphsTab(*this);
     ui::drawGraphEditor(*this);
     ui::drawOutputMonitor(*this);
     ui::drawInspector(*this);
     ui::drawDataModelView(*this);
     ui::drawTimeline(*this);
     fileDialog.draw();
+    if (focusProjectTab_) {   // the project panel opens on its Project tab
+        ImGui::SetWindowFocus("Project");
+        ImGui::SetWindowFocus("Inspector");
+        focusProjectTab_ = false;
+    }
     handleShortcuts();
     updateTitle();
 }
@@ -217,18 +228,22 @@ void App::drawMenuBar() {
 
 void App::drawDockspace() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGuiID dock = ImGui::GetID("TesseraDockspace");
+    // Bump the name when the default layout changes, so saved layouts are rebuilt.
+    ImGuiID dock = ImGui::GetID("TesseraDockspace2");
     if (!ImGui::DockBuilderGetNode(dock) || resetLayout) {
         resetLayout = false;
         ImGui::DockBuilderRemoveNode(dock);
-        ImGui::DockBuilderAddNode(dock, ImGuiDockNodeFlags_DockSpace);
+        ImGui::DockBuilderAddNode(dock, ImGuiDockNodeFlags_DockSpace | ImGuiDockNodeFlags_NoWindowMenuButton);
         ImGui::DockBuilderSetNodeSize(dock, vp->WorkSize);
         ImGuiID left, right, bottom, center, centerRight;
-        ImGui::DockBuilderSplitNode(dock, ImGuiDir_Left, 0.18f, &left, &center);
-        ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.26f, &right, &center);
-        ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.34f, &bottom, &center);
-        ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.42f, &centerRight, &center);
-        ImGui::DockBuilderDockWindow("Assets", left);
+        ImGui::DockBuilderSplitNode(dock, ImGuiDir_Down, 0.30f, &bottom, &center);
+        ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, &left, &center);
+        ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.24f, &right, &center);
+        ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.36f, &centerRight, &center);
+        // The project panel's three tabs share one node, as in the design.
+        ImGui::DockBuilderDockWindow("Project", left);
+        ImGui::DockBuilderDockWindow("Library", left);
+        ImGui::DockBuilderDockWindow("Graphs", left);
         ImGui::DockBuilderDockWindow("Inspector", right);
         ImGui::DockBuilderDockWindow("Data model", right);
         ImGui::DockBuilderDockWindow("Timeline", bottom);
@@ -236,7 +251,7 @@ void App::drawDockspace() {
         ImGui::DockBuilderDockWindow("Output", centerRight);
         ImGui::DockBuilderFinish(dock);
     }
-    ImGui::DockSpaceOverViewport(dock, vp);
+    ImGui::DockSpaceOverViewport(dock, vp, ImGuiDockNodeFlags_NoWindowMenuButton);
 }
 
 // ── Drag and drop ──────────────────────────────────────────

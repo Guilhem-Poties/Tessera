@@ -3,20 +3,9 @@
 #include "runtime/Runtime.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace tessera {
-
-const Loop* Playback::activeLoop(const Model& model) {
-    // Loop is not attached to the timeline yet (open decision): the first one is used.
-    return model.loops.rows.empty() ? nullptr : &model.loops.rows.front();
-}
-
-float Playback::timelineEnd(const Model& model) {
-    float end = 0;
-    for (const Clip& c : model.clips) end = std::max(end, c.start + c.duration);
-    for (const Marker& mk : model.markers) end = std::max(end, mk.position);
-    return end;
-}
 
 void Playback::play(EditorState& ed) const {
     if (ed.playState == PlayState::Paused) ed.playState = PlayState::Playing;
@@ -33,6 +22,24 @@ void Playback::seek(EditorState& ed, float time) const {
         ed.playState = PlayState::Playing;
         ed.holdRemaining = 0;
     }
+}
+
+void Playback::step(EditorState& ed, int frames, float fps) const {
+    pause(ed);
+    float frame = 1.0f / fps;
+    ed.playhead = std::max(0.0f, std::round(ed.playhead / frame + (float)frames) * frame);
+}
+
+void Playback::jumpToMarker(const Document& doc, EditorState& ed, int direction) const {
+    const float eps = 1e-3f;
+    float best = direction > 0 ? 1e9f : -1.0f;
+    for (const Marker& mk : doc.model.markers) {
+        if (mk.timelineUid != ed.activeTimeline) continue;
+        if (direction > 0 && mk.position > ed.playhead + eps) best = std::min(best, mk.position);
+        if (direction < 0 && mk.position < ed.playhead - eps) best = std::max(best, mk.position);
+    }
+    if (direction > 0 && best < 1e9f) seek(ed, best);
+    if (direction < 0) seek(ed, std::max(0.0f, best));
 }
 
 void Playback::update(const Document& doc, EditorState& ed, float dt) {
@@ -53,7 +60,7 @@ void Playback::update(const Document& doc, EditorState& ed, float dt) {
     float holdAt = to;
     for (const HoldPoint& h : m.holdPoints) {
         const Marker* mk = m.markers.find(h.uid);
-        if (mk && mk->position > from && mk->position <= to && mk->position <= holdAt) {
+        if (mk && mk->timelineUid == ed.activeTimeline && mk->position > from && mk->position <= to && mk->position <= holdAt) {
             hold = &h;
             holdAt = mk->position;
         }
@@ -67,7 +74,7 @@ void Playback::update(const Document& doc, EditorState& ed, float dt) {
 
     // With loop playback on, reaching the loop end jumps back to its start.
     if (ed.loopEnabled)
-        if (const Loop* loop = activeLoop(m); loop && loop->end > loop->start && from < loop->end && to >= loop->end)
+        if (const Loop* loop = m.loopOf(ed.activeTimeline); loop && loop->end > loop->start && from < loop->end && to >= loop->end)
             to = loop->start + (to - loop->end);
     ed.playhead = to;
 }
@@ -78,7 +85,7 @@ Uid Playback::cueCheck(const Document& doc, EditorState& ed, const Runtime& rt) 
     for (const CuePoint& cue : m.cuePoints) {
         const Marker* mk = m.markers.find(cue.uid);
         const Parameter* p = m.params.find(cue.parameterUid);
-        if (!mk || !p) {
+        if (!mk || !p || mk->timelineUid != ed.activeTimeline) {
             previous_.erase(cue.uid);
             continue;
         }

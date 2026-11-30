@@ -122,7 +122,7 @@ static void testDeleteCascade() {
     Uid a = ops::addNode(d, g, shaderType("plasma.tsh"));
     Uid b = ops::addNode(d, g, shaderType("hue-shift.tsh"));
     Uid l = ops::link(d, param(d, a, "out"), param(d, b, "image"));
-    Uid track = d.model.tracksBottomToTop().front()->uid;
+    Uid track = d.model.tracksBottomToTop(d.model.project()->timelineUid).front()->uid;
     Uid clip = ops::addClip(d, track, g, 0, 4);
     Uid fx = ops::addEffect(d, clip, builtinShader("pixelate.tsh"));
     CHECK(!fx.is_nil() && d.model.findParam(fx, "size"));
@@ -236,14 +236,17 @@ static void testHistory() {
 
 static void testTimelineOps() {
     Document d = ops::newProject("t");
-    Uid track = ops::addTrack(d);
+    Uid main = d.model.project()->timelineUid;
+    Uid track = ops::addTrack(d, main);
     CHECK(d.model.tracks.find(track)->order == 2);
     Uid fxClip = ops::addClip(d, track, builtinShader("kaleidoscope.tsh"), 1, 2);
     CHECK(!fxClip.is_nil());
     CHECK(d.model.findParam(fxClip, "segments") != nullptr);   // effect clip settings
     CHECK(d.model.findParam(fxClip, "image") == nullptr);
-    CHECK(ops::addClip(d, track, builtinShader("noise.tsh"), 1, 2).is_nil());   // generators aren't clip sources yet
-    Uid cue = ops::addMarker(d, 3, Kind::CuePoint, "Drop");
+    Uid generator = ops::addClip(d, track, builtinShader("noise.tsh"), 1, 2);   // generator clips render as content
+    CHECK(!generator.is_nil() && d.model.findParam(generator, "scale") != nullptr);
+    CHECK(ops::addClip(d, track, builtinShader("mix.tsh"), 1, 2).is_nil());       // mixers are not clip sources
+    Uid cue = ops::addMarker(d, main, 3, Kind::CuePoint, "Drop");
     CHECK(d.model.markerKind(cue) == Kind::CuePoint);
     CHECK(d.model.displayName(cue) == "Drop");
     Uid clip = ops::addClip(d, track, ops::addGraph(d, "g"), 0, 4);
@@ -260,7 +263,9 @@ static void testPlayback() {
     Runtime rt;   // never initialised: no live values, so cues read stored values
 
     // Hold points pause playback for their duration, then playback continues.
-    Uid hold = ops::addMarker(d, 1.0f, Kind::HoldPoint);
+    Uid main = d.model.project()->timelineUid;
+    ed.activeTimeline = main;
+    Uid hold = ops::addMarker(d, main, 1.0f, Kind::HoldPoint);
     d.model.holdPoints.find(hold)->duration = 0.5f;
     pb.play(ed);
     for (int i = 0; i < 9; ++i) pb.update(d, ed, 0.125f);   // 1.125 s of frames
@@ -269,7 +274,7 @@ static void testPlayback() {
     CHECK(ed.playState == PlayState::Playing && ed.playhead > 1.0f);
 
     // Loops jump back to their start when loop playback is on.
-    ops::addLoop(d, 2.0f, 3.0f);
+    ops::addLoop(d, main, 2.0f, 3.0f);
     ed.loopEnabled = true;
     ed.playhead = 2.9f;
     pb.update(d, ed, 0.2f);
@@ -279,7 +284,7 @@ static void testPlayback() {
     pb.pause(ed);
     Uid g = ops::addGraph(d, "g");
     Uid value = ops::addNode(d, g, builtinType("Value"));
-    Uid cue = ops::addMarker(d, 7.0f, Kind::CuePoint);
+    Uid cue = ops::addMarker(d, main, 7.0f, Kind::CuePoint);
     d.model.cuePoints.find(cue)->parameterUid = param(d, value, "value");
     d.model.cuePoints.find(cue)->condition = 0.5f;
     d.model.findParam(value, "value")->value = 0.2f;
@@ -288,6 +293,36 @@ static void testPlayback() {
     CHECK(pb.cueCheck(d, ed, rt) == cue);
     CHECK(ed.playhead == 7.0f);
     CHECK(pb.cueCheck(d, ed, rt).is_nil());   // stays above: no retrigger
+}
+
+static void testTimelines() {
+    Document d = ops::newProject("t");
+    Uid main = d.model.project()->timelineUid;
+    Uid encore = ops::addTimeline(d, "Encore");
+    CHECK(d.model.displayName(encore) == "Encore");
+    CHECK(d.model.tracksBottomToTop(encore).size() == 2);
+    Uid track = d.model.tracksBottomToTop(encore)[0]->uid;
+    ops::addClip(d, track, ops::addGraph(d, "g"), 2, 5);
+    ops::addMarker(d, encore, 9, Kind::HoldPoint);
+    Uid loop = ops::addLoop(d, encore, 0, 4);
+    CHECK(d.model.timelineEnd(encore) == 9.0f);
+    CHECK(d.model.timelineEnd(main) == 0.0f);
+    CHECK(d.model.loopOf(encore) && d.model.loopOf(encore)->uid == loop);
+    CHECK(d.model.loopOf(main) == nullptr);
+
+    // Steps and marker jumps stay on the active timeline.
+    EditorState ed;
+    Playback pb;
+    ed.activeTimeline = encore;
+    pb.jumpToMarker(d, ed, 1);
+    CHECK(ed.playhead == 9.0f);
+    pb.step(ed, -60);
+    CHECK(std::fabs(ed.playhead - 8.0f) < 1e-4f);
+
+    CHECK(!ops::deleteEntity(d, main));   // the main timeline stays
+    CHECK(ops::deleteEntity(d, encore));
+    CHECK(d.model.tracksBottomToTop(encore).empty() && !d.model.loops.contains(loop));
+    for (const Marker& mk : d.model.markers) CHECK(mk.timelineUid != encore);
 }
 
 int main() {
@@ -300,6 +335,7 @@ int main() {
         {"delete cascade", testDeleteCascade}, {"shader recompile", testShaderRecompile},
         {"json round trip", testJsonRoundTrip}, {"save and load", testSaveLoad}, {"history", testHistory},
         {"timeline ops", testTimelineOps}, {"playback", testPlayback},
+        {"timelines", testTimelines},
     };
     for (const Test& t : tests) {
         int before = g_failures;

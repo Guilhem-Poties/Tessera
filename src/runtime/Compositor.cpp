@@ -9,7 +9,7 @@
 
 namespace tessera {
 
-TexRef Runtime::composite(const Document& doc, float time, int w, int h) {
+TexRef Runtime::composite(const Document& doc, const Uid& timelineUid, float time, int w, int h) {
     const Model& m = doc.model;
     activeGraphTimes.clear();
     gl::Fbo* acc[2] = {&fbo("accA", w, h, GL_RGBA16F), &fbo("accB", w, h, GL_RGBA16F)};
@@ -18,7 +18,7 @@ TexRef Runtime::composite(const Document& doc, float time, int w, int h) {
     glClearColor(0, 0, 0, 0);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    for (const Track* track : m.tracksBottomToTop()) {
+    for (const Track* track : m.tracksBottomToTop(timelineUid)) {
         // Active clip at the playhead: the latest start wins.
         const Clip* clip = nullptr;
         for (const Clip& c : m.clips)
@@ -43,6 +43,16 @@ TexRef Runtime::composite(const Document& doc, float time, int w, int h) {
             activeGraphTimes[clip->sourceUid] = clipTime;
         } else if (kind == Kind::Media) {
             layer = fit(mediaTexture(doc, clip->sourceUid), fbo("clipsrc", w, h));
+        } else if (kind == Kind::Shader && !isFilterShader(doc, clip->sourceUid)) {
+            // Generator clip: renders like any content clip.
+            Settings s = paramsOf(clip->uid);
+            gl::Fbo& target = fbo("clipsrc", w, h);
+            runShader(doc, clip->sourceUid, target, clipTime, [&](const ParamDecl& d) -> LiveValue {
+                auto it = s.find(d.name);
+                return it == s.end() ? LiveValue{} : it->second;
+            });
+            layer = {target.tex, target.w, target.h};
+            kind = Kind::Media;   // content: runs the effect chain below
         } else if (kind == Kind::Shader) {
             // Effect clip: processes the composite of every track below,
             // like an adjustment layer. Skips the effect chain.

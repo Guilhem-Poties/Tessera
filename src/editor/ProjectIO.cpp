@@ -5,6 +5,7 @@
 #include "model/Serialize.h"
 
 #include <stb_image.h>
+#include <stb_image_write.h>
 
 #include <algorithm>
 #include <cctype>
@@ -117,6 +118,11 @@ bool loadProject(const std::string& path, Document& doc, EditorState& ed, std::s
         return false;
     }
     ensureBuiltins(loaded.model);
+    // Projects saved before timelines had names and loops had a timeline.
+    for (Timeline& t : loaded.model.timelines)
+        if (t.name.empty()) t.name = "Main Show";
+    for (Loop& l : loaded.model.loops)
+        if (l.timelineUid.is_nil()) l.timelineUid = loaded.model.project()->timelineUid;
 
     // Project files: user shaders and copied images.
     fs::path base = file.parent_path();
@@ -142,6 +148,7 @@ bool loadProject(const std::string& path, Document& doc, EditorState& ed, std::s
     if (!fresh.openGraphs.empty()) fresh.focusGraph = fresh.openGraphs.front();
     fresh.projectPath = base.string();
     fresh.selectedFolder = loaded.model.project()->rootFolderUid;
+    fresh.activeTimeline = loaded.model.project()->timelineUid;
 
     doc = std::move(loaded);
     ed = std::move(fresh);
@@ -207,7 +214,7 @@ Document makeDemoProject(EditorState& ed) {
     };
 
     // Graph 1: Plasma → Kaleidoscope → Output, with an LFO on the segments.
-    Uid g1 = ops::addGraph(doc, "Plasma scope");
+    Uid g1 = ops::addGraph(doc, "Main Visual");
     Uid plasma = ops::addNode(doc, g1, type("tessera://shaders/plasma.tsh"));
     Uid kaleido = ops::addNode(doc, g1, type("tessera://shaders/kaleidoscope.tsh"));
     Uid lfo = ops::addNode(doc, g1, builtin("LFO"));
@@ -217,12 +224,12 @@ Document makeDemoProject(EditorState& ed) {
     ops::link(doc, param(kaleido, "out"), param(out1, "image"));
     m.findParam(lfo, "rate")->value = 0.1f;
     ed.nodePositions[plasma] = {0, 0};
-    ed.nodePositions[lfo] = {0, 230};
-    ed.nodePositions[kaleido] = {240, 40};
-    ed.nodePositions[out1] = {480, 60};
+    ed.nodePositions[lfo] = {0, 390};
+    ed.nodePositions[kaleido] = {380, 120};
+    ed.nodePositions[out1] = {760, 180};
 
     // Graph 2: Shapes + Gradient → Mix → Tessellate → Output.
-    Uid g2 = ops::addGraph(doc, "Shape grid");
+    Uid g2 = ops::addGraph(doc, "Intro Sequence");
     Uid shapes = ops::addNode(doc, g2, type("tessera://shaders/shapes.tsh"));
     Uid grad = ops::addNode(doc, g2, type("tessera://shaders/gradient.tsh"));
     Uid mix = ops::addNode(doc, g2, type("tessera://shaders/mix.tsh"));
@@ -234,28 +241,65 @@ Document makeDemoProject(EditorState& ed) {
     ops::link(doc, param(tess, "out"), param(out2, "image"));
     m.findParam(mix, "mode")->value = 1;   // Add
     ed.nodePositions[grad] = {0, 0};
-    ed.nodePositions[shapes] = {0, 220};
-    ed.nodePositions[mix] = {240, 80};
-    ed.nodePositions[tess] = {480, 80};
-    ed.nodePositions[out2] = {720, 100};
+    ed.nodePositions[shapes] = {0, 330};
+    ed.nodePositions[mix] = {380, 160};
+    ed.nodePositions[tess] = {760, 160};
+    ed.nodePositions[out2] = {1140, 200};
 
-    // Timeline: the two graphs, a hue shift effect clip on top, markers, a loop.
-    auto tracks = m.tracksBottomToTop();
+    // Timelines: the main show uses both graphs, a generator clip, media,
+    // effect clips, markers and a loop; two shorter shows sit beside it.
+    Uid main = m.project()->timelineUid;
+    auto tracks = m.tracksBottomToTop(main);
     Uid t1 = tracks[0]->uid, t2 = tracks[1]->uid;
-    Uid t3 = ops::addTrack(doc);
-    ops::addClip(doc, t1, g1, 0, 16);
-    Uid c2 = ops::addClip(doc, t2, g2, 6, 12);
+    Uid t3 = ops::addTrack(doc, main);
+    Uid media = nameUid("media:tessera://media/test-card.png");
+    ops::addClip(doc, t1, shader("tessera://shaders/noise.tsh"), 0, 15);
+    Uid card = ops::addClip(doc, t1, media, 16, 12);
+    ops::addEffect(doc, card, shader("tessera://shaders/pixelate.tsh"));
+    ops::addEffect(doc, card, shader("tessera://shaders/hue-shift.tsh"));
+    Uid c1 = ops::addClip(doc, t2, g1, 3, 18);
+    m.clips.find(c1)->opacity = 0.85f;
+    Uid c2 = ops::addClip(doc, t2, g2, 22, 10);
     m.clips.find(c2)->blendMode = BlendMode::Screen;
-    m.clips.find(c2)->opacity = 0.8f;
-    ops::addEffect(doc, c2, shader("tessera://shaders/pixelate.tsh"));
-    Uid fx = ops::addClip(doc, t3, shader("tessera://shaders/hue-shift.tsh"), 10, 4);
+    ops::addClip(doc, t3, shader("tessera://shaders/kaleidoscope.tsh"), 8, 6);
+    Uid fx = ops::addClip(doc, t3, shader("tessera://shaders/hue-shift.tsh"), 18, 6);
     m.findParam(fx, "hue")->value = 0.5f;
-    ops::addMarker(doc, 0, Kind::Marker, "Intro");
-    ops::addMarker(doc, 6, Kind::HoldPoint, "Breath");
-    ops::addLoop(doc, 0, 18);
+    ops::addMarker(doc, main, 0, Kind::Marker, "Intro");
+    ops::addMarker(doc, main, 6, Kind::HoldPoint, "Breath");
+    ops::addMarker(doc, main, 20, Kind::CuePoint, "Drop");
+    ops::addLoop(doc, main, 0, 24);
+
+    Uid intro = ops::addTimeline(doc, "Intro");
+    ops::addClip(doc, m.tracksBottomToTop(intro)[0]->uid, g2, 0, 8);
+    Uid ambient = ops::addTimeline(doc, "Ambient Loop");
+    ops::addClip(doc, m.tracksBottomToTop(ambient)[0]->uid, shader("tessera://shaders/plasma.tsh"), 0, 30);
+    ops::addLoop(doc, ambient, 0, 30);
+
+    ed.activeTimeline = main;
+    // Project files: a shader and a generated still in user folders.
+    Uid root = m.project()->rootFolderUid;
+    Uid shaders = ops::newFolder(doc, root, "Shaders");
+    Uid stills = ops::newFolder(doc, ops::newFolder(doc, root, "Media"), "Stills");
+    ops::newShader(doc, shaders);
+    {
+        const int w = 256, h = 144;
+        std::vector<unsigned char> px((size_t)w * h * 3);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                Color c = hsv2rgb(0.55f + 0.35f * (float)x / w, 0.75f, 0.35f + 0.6f * (float)y / h);
+                unsigned char* p = &px[((size_t)y * w + x) * 3];
+                p[0] = (unsigned char)(c.r * 255); p[1] = (unsigned char)(c.g * 255); p[2] = (unsigned char)(c.b * 255);
+            }
+        std::string data;
+        auto append = [](void* out, void* bytes, int size) { static_cast<std::string*>(out)->append((const char*)bytes, (size_t)size); };
+        if (stbi_write_png_to_func(append, &data, w, h, 3, px.data(), w * 3))
+            ops::addMedia(doc, stills, ops::folderDir(m, stills) + "dusk.png", Kind::Image, w, h, 0,
+                          std::make_shared<const std::string>(std::move(data)));
+    }
+    ed.selectedFolder = stills;
+    ed.selection = kaleido;
 
     ed.openGraph(g1);
-    ed.selectedFolder = m.project()->rootFolderUid;
     return doc;
 }
 

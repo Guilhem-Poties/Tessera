@@ -60,10 +60,10 @@ Document newProject(const std::string& name) {
     Uid root = newUid(), timeline = newUid();
     m.projects.add({newUid(), name, root, timeline});
     m.folders.add({root, name, ".", {}});
-    m.timelines.add({timeline});
+    m.timelines.add({timeline, "Main Show"});
     ensureBuiltins(m);
-    addTrack(doc);
-    addTrack(doc);
+    addTrack(doc, timeline);
+    addTrack(doc, timeline);
     return doc;
 }
 
@@ -255,6 +255,19 @@ bool deleteEntity(Document& doc, const Uid& uid, std::string* why) {
             return true;
         }
         case Kind::Loop: m.loops.erase(uid); return true;
+        case Kind::Timeline: {
+            if (m.project() && m.project()->timelineUid == uid) return fail(why, "The project's main timeline stays"), false;
+            std::vector<Uid> dead;
+            for (const Track& t : m.tracks)
+                if (t.timelineUid == uid) dead.push_back(t.uid);
+            for (const Marker& mk : m.markers)
+                if (mk.timelineUid == uid) dead.push_back(mk.uid);
+            for (const Loop& l : m.loops)
+                if (l.timelineUid == uid) dead.push_back(l.uid);
+            for (const Uid& d : dead) deleteEntity(doc, d);
+            m.timelines.erase(uid);
+            return true;
+        }
         case Kind::Shader:
         case Kind::Media: {
             bool shader = m.kindOf(uid) == Kind::Shader;
@@ -406,12 +419,21 @@ Uid addMedia(Document& doc, const Uid& folderUid, const std::string& path, Kind 
 }
 
 // ── Timeline ───────────────────────────────────────────────
-Uid addTrack(Document& doc) {
-    Model& m = doc.model;
-    int order = 0;
-    for (const Track* t : m.tracksBottomToTop()) order = std::max(order, t->order + 1);
+Uid addTimeline(Document& doc, const std::string& name) {
     Uid uid = newUid();
-    m.tracks.add({uid, order, 1.0f, BlendMode::Normal, m.project()->timelineUid});
+    doc.model.timelines.add({uid, name});
+    addTrack(doc, uid);
+    addTrack(doc, uid);
+    return uid;
+}
+
+Uid addTrack(Document& doc, const Uid& timelineUid) {
+    Model& m = doc.model;
+    if (!m.timelines.contains(timelineUid)) return {};
+    int order = 0;
+    for (const Track* t : m.tracksBottomToTop(timelineUid)) order = std::max(order, t->order + 1);
+    Uid uid = newUid();
+    m.tracks.add({uid, order, 1.0f, BlendMode::Normal, timelineUid});
     return uid;
 }
 
@@ -419,7 +441,11 @@ Uid addClip(Document& doc, const Uid& trackUid, const Uid& sourceUid, float star
     Model& m = doc.model;
     Kind k = m.kindOf(sourceUid);
     if (!m.tracks.contains(trackUid) || (k != Kind::Graph && k != Kind::Media && k != Kind::Shader)) return {};
-    if (k == Kind::Shader && !isFilterShader(doc, sourceUid)) return {};
+    if (k == Kind::Shader) {
+        // A generator renders like a content clip; a filter is an effect clip.
+        const ShaderInfo* info = shaderInfo(doc, sourceUid);
+        if (!info || !info->ok || info->role == ShaderRole::Mixer) return {};
+    }
     Clip c;
     c.uid = newUid();
     c.sourceUid = sourceUid;
@@ -458,10 +484,10 @@ void moveEffect(Document& doc, const Uid& effectUid, int delta) {
     for (int k = 0; k < (int)chain.size(); ++k) chain[k]->order = k;
 }
 
-Uid addMarker(Document& doc, float position, Kind kind, const std::string& label) {
+Uid addMarker(Document& doc, const Uid& timelineUid, float position, Kind kind, const std::string& label) {
     Model& m = doc.model;
     Uid uid = newUid();
-    m.markers.add({uid, std::max(0.0f, position), m.project()->timelineUid});
+    m.markers.add({uid, std::max(0.0f, position), timelineUid});
     if (kind == Kind::CuePoint) m.cuePoints.add({uid, {}, 0.5f});
     if (kind == Kind::HoldPoint) m.holdPoints.add({uid, 2.0f});
     syncParams(doc, uid);
@@ -469,9 +495,9 @@ Uid addMarker(Document& doc, float position, Kind kind, const std::string& label
     return uid;
 }
 
-Uid addLoop(Document& doc, float start, float end) {
+Uid addLoop(Document& doc, const Uid& timelineUid, float start, float end) {
     Uid uid = newUid();
-    doc.model.loops.add({uid, start, std::max(start + 0.25f, end)});
+    doc.model.loops.add({uid, start, std::max(start + 0.25f, end), timelineUid});
     return uid;
 }
 

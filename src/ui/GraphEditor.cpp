@@ -1,61 +1,80 @@
-// Graph editor (architecture section 8): one tab per graph, with pan, zoom
-// and fit. Nodes show a live preview and their parameter values. Dragging
-// between ports creates a link, dragging from a linked input re-routes it.
-// Every link shows its converter. Double-click opens quick-add.
+// Graph editor (architecture section 8, Figma: "Nodes"): one tab per graph,
+// with pan, zoom and fit. Nodes follow the design: a header in their category
+// colour, a live preview, outputs then inputs with inline widgets, and
+// Selected / Error / Collapsed states. Dragging between ports creates a link,
+// dragging from a linked input re-routes it, and every link shows its
+// converter. Double-click opens quick-add.
 //
-// Drawn by hand with ImDrawList so that everything scales with the zoom.
+// Drawn with ImDrawList so that everything scales with the zoom.
 
 #include "model/Declarations.h"
 #include "model/Operations.h"
 #include "ui/App.h"
+#include "ui/Icons.h"
 #include "ui/Theme.h"
+#include "ui/Widgets.h"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdio>
+#include <optional>
+#include <unordered_map>
 
 namespace tessera::ui {
 
 namespace {
 
-constexpr float kNodeWidth = 180;
-constexpr float kHeaderHeight = 24;
-constexpr float kRowHeight = 20;
-constexpr float kPortRadius = 5;
+// Node metrics at 100 % zoom (Figma frame ÷ 3).
+constexpr float kNodeWidth = 300;
+constexpr float kHeader = 28;
+constexpr float kRow = 28;
+constexpr float kWidget = 24;
+constexpr float kMargin = 8;
+constexpr float kPortRadius = 6.5f;
+constexpr float kErrorStrip = 23;
 
 struct Row {
     Uid param;
     ParamDecl decl;
-    float y;   // canvas units, row centre
+    float y;   // canvas units, row top
 };
 
 struct NodeLayout {
     Uid node;
-    std::string label, category;
-    Vec2 pos;                  // canvas units
+    std::string label;
+    const Category* category = nullptr;
+    Vec2 pos;
     float height = 0;
-    bool preview = false;      // has a texture to show
-    float previewHeight = 0;
+    bool collapsed = false;
+    bool hasPreview = false;   // the node has a texture to show
+    bool previewShown = false;
+    float previewY = 0;
     std::vector<Row> rows;
     std::string error;
+    float errorY = 0;
 };
 
 struct Interaction {
     enum Mode { None, Pan, Move, LinkDrag, Scrub } mode = None;
-    Uid param;         // link origin, or scrubbed parameter
+    Uid param;          // link origin or scrubbed parameter
     bool fromOutput = true;
-    Uid node;          // moved node
+    Uid node;
     ImVec2 pressMouse;
     Vec2 startPos;
     float startValue = 0;
     bool changed = false;
-    Vec2 quickAddPos;  // canvas units
+    Vec2 quickAddPos;
     bool openQuickAdd = false;
+    // Popups opened from a node row
+    Uid popupParam;
+    const char* openPopup = nullptr;
 };
-
 Interaction g_drag;
+Uid g_fitGraph;
 
 struct View {
     ImVec2 origin;
@@ -64,8 +83,10 @@ struct View {
     Vec2 toCanvas(ImVec2 s) const { return {(s.x - origin.x - v->pan.x) / v->zoom, (s.y - origin.y - v->pan.y) / v->zoom}; }
 };
 
+bool hasPort(const ParamDecl& d) { return d.output || (d.linkable && d.type != ParamType::Label); }
+
 std::vector<NodeLayout> layoutGraph(App& app, const Uid& graph) {
-    const Model& m = app.doc.model;
+    Model& m = app.doc.model;
     std::vector<NodeLayout> out;
     int index = 0;
     for (const Node& n : m.nodes) {
@@ -74,32 +95,48 @@ std::vector<NodeLayout> layoutGraph(App& app, const Uid& graph) {
         NodeLayout L;
         L.node = n.uid;
         L.label = type ? type->label : "?";
-        L.category = type ? type->category : "";
+        L.category = &categoryOf(type ? type->category : "");
         auto pos = app.ed.nodePositions.find(n.uid);
         if (pos == app.ed.nodePositions.end()) {
             app.ed.nodePositions[n.uid] = {40.0f + 30.0f * (float)index, 40.0f + 30.0f * (float)index};
             pos = app.ed.nodePositions.find(n.uid);
         }
         L.pos = pos->second;
+        L.collapsed = app.ed.collapsedNodes.count(n.uid) != 0;
         std::vector<ParamDecl> decls = nodeTypeDecls(app.doc, n.typeUid);
         for (const ParamDecl& d : decls)
-            if (d.type == ParamType::Texture) L.preview = true;
-        if (type && type->kind == "shader") L.error = app.rt.shaderError(app.doc, type->backingUid);
-        float y = kHeaderHeight;
-        if (L.preview) {
-            L.previewHeight = (kNodeWidth - 12) * 9.0f / 16.0f + 8;
-            y += L.previewHeight;
+            if (d.type == ParamType::Texture && (d.output || L.label == "Output")) L.hasPreview = true;
+        if (type && type->kind == "shader" && !app.rt.shaderError(app.doc, type->backingUid).empty())
+            L.error = "Shader failed to compile";
+        if (type && type->kind == "media") {
+            app.rt.mediaTexture(app.doc, type->backingUid);
+            if (app.rt.mediaMissing(type->backingUid)) L.error = "File not found";
         }
-        // Inputs first, then outputs.
-        for (int pass = 0; pass < 2; ++pass)
-            for (const ParamDecl& d : decls) {
-                if (d.output != (pass == 1)) continue;
-                const Parameter* p = m.findParam(n.uid, d.name);
-                if (!p) continue;
-                L.rows.push_back({p->uid, d, y + kRowHeight * 0.5f});
-                y += kRowHeight;
+        float y = kHeader;
+        if (!L.collapsed) {
+            L.previewShown = L.hasPreview && !app.ed.hiddenPreviews.count(n.uid);
+            if (L.previewShown) {
+                L.previewY = y + kMargin;
+                y = L.previewY + (kNodeWidth - 2 * kMargin) * 9.0f / 16.0f + 4;
+            } else {
+                y += 4;
             }
-        L.height = y + 6;
+            // Outputs first, then inputs (as in the design).
+            for (int pass = 0; pass < 2; ++pass)
+                for (const ParamDecl& d : decls) {
+                    if (d.output != (pass == 0)) continue;
+                    const Parameter* p = m.findParam(n.uid, d.name);
+                    if (!p) continue;
+                    L.rows.push_back({p->uid, d, y});
+                    y += kRow;
+                }
+            if (!L.error.empty()) {
+                L.errorY = y + 4;
+                y = L.errorY + kErrorStrip;
+            }
+            y += kMargin;
+        }
+        L.height = L.collapsed ? kHeader : y;
         out.push_back(std::move(L));
         ++index;
     }
@@ -107,10 +144,9 @@ std::vector<NodeLayout> layoutGraph(App& app, const Uid& graph) {
 }
 
 Vec2 portPos(const NodeLayout& L, const Row& r) {
-    return {r.decl.output ? L.pos.x + kNodeWidth : L.pos.x, L.pos.y + r.y};
+    float x = r.decl.output ? L.pos.x + kNodeWidth : L.pos.x;
+    return {x, L.collapsed ? L.pos.y + kHeader * 0.5f : L.pos.y + r.y + kRow * 0.5f};
 }
-
-bool hasPort(const ParamDecl& d) { return d.output || (d.linkable && d.type != ParamType::Label); }
 
 ImVec2 bezierPoint(ImVec2 a, ImVec2 b, ImVec2 c, ImVec2 d, float t) {
     float u = 1 - t;
@@ -118,21 +154,18 @@ ImVec2 bezierPoint(ImVec2 a, ImVec2 b, ImVec2 c, ImVec2 d, float t) {
     return ImVec2(a.x * w0 + b.x * w1 + c.x * w2 + d.x * w3, a.y * w0 + b.y * w1 + c.y * w2 + d.y * w3);
 }
 
-void drawLinkCurve(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 col, float zoom, float thickness) {
-    float dx = std::max(40.0f * zoom, std::fabs(b.x - a.x) * 0.5f);
+void linkCurve(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 col, float zoom, float thickness) {
+    float dx = std::max(50.0f * zoom, std::fabs(b.x - a.x) * 0.5f);
     dl->AddBezierCubic(a, ImVec2(a.x + dx, a.y), ImVec2(b.x - dx, b.y), b, col, thickness);
 }
 
-std::string rowValue(App& app, const Row& r) {
-    const Model& m = app.doc.model;
-    const Parameter* p = m.params.find(r.param);
-    if (!p) return "";
-    if (r.decl.type == ParamType::Texture || r.decl.type == ParamType::Any) return "";
-    if (const LiveValue* v = app.rt.liveValue(r.param)) return describeLive(*v, &r.decl);
-    return moduleFor(r.decl.type).describe(p->value, r.decl);
+// Value shown on a row: the live value when the runtime has one.
+float rowFloat(App& app, const Row& r, const Parameter& p) {
+    if (const LiveValue* v = app.rt.liveValue(r.param)) return app.rt.toNumber(*v);
+    return valueAsFloat(p.value);
 }
 
-void fitView(App& app, const std::vector<NodeLayout>& layouts, GraphView& view, ImVec2 size) {
+void fitView(const std::vector<NodeLayout>& layouts, GraphView& view, ImVec2 size) {
     if (layouts.empty()) {
         view = GraphView{};
         return;
@@ -142,11 +175,10 @@ void fitView(App& app, const std::vector<NodeLayout>& layouts, GraphView& view, 
         x0 = std::min(x0, L.pos.x); y0 = std::min(y0, L.pos.y);
         x1 = std::max(x1, L.pos.x + kNodeWidth); y1 = std::max(y1, L.pos.y + L.height);
     }
-    float margin = 40;
+    float margin = 48;
     float zoom = std::min((size.x - 2 * margin) / std::max(1.0f, x1 - x0), (size.y - 2 * margin) / std::max(1.0f, y1 - y0));
-    view.zoom = std::clamp(zoom, 0.25f, 1.5f);
+    view.zoom = std::clamp(zoom, 0.5f, 1.25f);   // stays readable; centred on the graph
     view.pan = {size.x * 0.5f - (x0 + x1) * 0.5f * view.zoom, size.y * 0.5f - (y0 + y1) * 0.5f * view.zoom};
-    (void)app;
 }
 
 void quickAddPopup(App& app, const Uid& graph) {
@@ -154,7 +186,7 @@ void quickAddPopup(App& app, const Uid& graph) {
         ImGui::OpenPopup("Quick add");
         g_drag.openQuickAdd = false;
     }
-    ImGui::SetNextWindowSize(ImVec2(240, 320), ImGuiCond_Appearing);
+    ImGui::SetNextWindowSize(ImVec2(260, 340), ImGuiCond_Appearing);
     if (!ImGui::BeginPopup("Quick add")) return;
     static std::string filter;
     if (ImGui::IsWindowAppearing()) {
@@ -169,18 +201,22 @@ void quickAddPopup(App& app, const Uid& graph) {
     };
     Uid chosen;
     ImGui::BeginChild("types");
-    std::string lastCategory;
-    for (const NodeType& t : app.doc.model.nodeTypes) {
-        if (!filter.empty() && lower(t.label).find(lower(filter)) == std::string::npos &&
-            lower(t.category).find(lower(filter)) == std::string::npos)
-            continue;
-        if (enter && chosen.is_nil()) chosen = t.uid;
-        if (t.category != lastCategory) {
-            ImGui::TextColored(toVec4(categoryColor(t.category)), "%s", t.category.c_str());
-            lastCategory = t.category;
+    for (const char* group : kCategoryGroups) {
+        bool headerShown = false;
+        for (const NodeType& t : app.doc.model.nodeTypes) {
+            const Category& cat = categoryOf(t.category);
+            if (std::string(cat.group) != group) continue;
+            if (!filter.empty() && lower(t.label).find(lower(filter)) == std::string::npos &&
+                lower(cat.group).find(lower(filter)) == std::string::npos)
+                continue;
+            if (enter && chosen.is_nil()) chosen = t.uid;
+            if (!headerShown) {
+                TextSemibold(group, 0, cat.color == categoryOf("Other").color ? color::kTextDim : cat.color);
+                headerShown = true;
+            }
+            std::string label = std::string("   ") + cat.icon + "  " + t.label + "##" + toString(t.uid);
+            if (ImGui::Selectable(label.c_str())) chosen = t.uid;
         }
-        std::string label = "   " + t.label + "##" + toString(t.uid);
-        if (ImGui::Selectable(label.c_str())) chosen = t.uid;
     }
     ImGui::EndChild();
     if (!chosen.is_nil()) {
@@ -193,6 +229,53 @@ void quickAddPopup(App& app, const Uid& graph) {
     ImGui::EndPopup();
 }
 
+// Popups opened by clicking a dropdown, swatch or value on a node.
+void nodeRowPopups(App& app) {
+    if (g_drag.openPopup) {
+        ImGui::OpenPopup(g_drag.openPopup);
+        g_drag.openPopup = nullptr;
+    }
+    Model& m = app.doc.model;
+    Parameter* p = m.params.find(g_drag.popupParam);
+    std::optional<ParamDecl> decl = p ? declFor(app.doc, *p) : std::nullopt;
+    if (ImGui::BeginPopup("##nodeChoice")) {
+        if (p && decl)
+            for (int i = 0; i < (int)decl->options.size(); ++i)
+                if (ImGui::Selectable(decl->options[(size_t)i].c_str(), (int)valueAsFloat(p->value) == i)) {
+                    p->value = i;
+                    app.commit("Edit " + decl->name);
+                }
+        ImGui::EndPopup();
+    }
+    if (ImGui::BeginPopup("##nodeColor")) {
+        if (p && decl) {
+            Color c = valueAsColor(p->value);
+            float rgb[3] = {c.r, c.g, c.b};
+            ImGui::SetNextItemWidth(200);
+            if (ImGui::ColorPicker3("##pick", rgb, ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_DisplayHex))
+                p->value = Color{rgb[0], rgb[1], rgb[2]};
+            if (ImGui::IsItemDeactivatedAfterEdit()) app.commit("Edit " + decl->name);
+        }
+        ImGui::EndPopup();
+    }
+    if (ImGui::BeginPopup("##nodeFloat")) {
+        static float typed = 0;
+        if (p && decl) {
+            if (ImGui::IsWindowAppearing()) {
+                typed = valueAsFloat(p->value);
+                ImGui::SetKeyboardFocusHere();
+            }
+            ImGui::SetNextItemWidth(160);
+            if (ImGui::InputFloat("##typed", &typed, 0, 0, "%.3f", ImGuiInputTextFlags_EnterReturnsTrue)) {
+                p->value = typed;
+                app.commit("Edit " + decl->name);
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::EndPopup();
+    }
+}
+
 void drawCanvas(App& app, const Uid& graphUid) {
     Model& m = app.doc.model;
     ImGuiIO& io = ImGui::GetIO();
@@ -201,13 +284,11 @@ void drawCanvas(App& app, const Uid& graphUid) {
     ImVec2 size = ImGui::GetContentRegionAvail();
     if (size.x < 50 || size.y < 50) return;
     View view{origin, &gv};
-    float zoom = gv.zoom;
+    const float z = gv.zoom;
 
     ImGui::InvisibleButton("canvas", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
                                                ImGuiButtonFlags_MouseButtonMiddle);
     bool hovered = ImGui::IsItemHovered();
-
-    // Drop assets from the Assets panel.
     if (ImGui::BeginDragDropTarget()) {
         Uid dropped = acceptUidPayload();
         if (!dropped.is_nil()) {
@@ -226,33 +307,27 @@ void drawCanvas(App& app, const Uid& graphUid) {
 
     std::vector<NodeLayout> layouts = layoutGraph(app, graphUid);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->PushClipRect(origin, ImVec2(origin.x + size.x, origin.y + size.y), true);
-    dl->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), IM_COL32(22, 24, 29, 255));
-
-    // Grid
-    float step = 32 * zoom;
-    if (step > 6) {
+    ImVec2 end(origin.x + size.x, origin.y + size.y);
+    dl->PushClipRect(origin, end, true);
+    dl->AddRectFilled(origin, end, color::kPanel);
+    // Dot grid
+    float step = 24 * z;
+    if (step > 8) {
         for (float x = std::fmod(gv.pan.x, step); x < size.x; x += step)
-            dl->AddLine(ImVec2(origin.x + x, origin.y), ImVec2(origin.x + x, origin.y + size.y), IM_COL32(255, 255, 255, 10));
-        for (float y = std::fmod(gv.pan.y, step); y < size.y; y += step)
-            dl->AddLine(ImVec2(origin.x, origin.y + y), ImVec2(origin.x + size.x, origin.y + y), IM_COL32(255, 255, 255, 10));
+            for (float y = std::fmod(gv.pan.y, step); y < size.y; y += step)
+                dl->AddRectFilled(ImVec2(origin.x + x, origin.y + y), ImVec2(origin.x + x + 1.5f, origin.y + y + 1.5f), IM_COL32(255, 255, 255, 18));
     }
 
-    ImFont* font = ImGui::GetFont();
-    float fontSize = ImGui::GetFontSize() * zoom;
-    bool drawText = zoom > 0.45f;
-    auto text = [&](ImVec2 p, ImU32 col, const std::string& s, float maxWidth = 0) {
+    const float fs = size::kFont * z;
+    const bool drawText = z > 0.4f;
+    auto text = [&](ImFont* font, float px, ImVec2 p, ImU32 col, const std::string& s, float maxWidth = 0) {
         if (!drawText || s.empty()) return;
-        if (maxWidth > 0) {
-            ImVec4 clip(p.x, p.y - 2, p.x + maxWidth, p.y + fontSize + 2);
-            dl->AddText(font, fontSize, p, col, s.c_str(), nullptr, 0, &clip);
-        } else {
-            dl->AddText(font, fontSize, p, col, s.c_str());
-        }
+        if (maxWidth > 0) DrawTextClipped(dl, font, px, p, col, s, maxWidth);
+        else dl->AddText(font, px, p, col, s.c_str());
     };
-    auto textWidth = [&](const std::string& s) { return font->CalcTextSizeA(fontSize, FLT_MAX, 0, s.c_str()).x; };
+    auto textWidth = [&](ImFont* font, float px, const std::string& s) { return font->CalcTextSizeA(px, FLT_MAX, 0, s.c_str()).x; };
 
-    // Port lookup
+    // Ports: position, type, and whether a link touches them.
     struct PortHit {
         Uid param;
         ImVec2 pos;
@@ -260,11 +335,20 @@ void drawCanvas(App& app, const Uid& graphUid) {
         ParamType type;
     };
     std::vector<PortHit> ports;
+    std::unordered_map<Uid, bool> connected;
+    for (const Link& l : m.links)
+        if (l.graphUid == graphUid) connected[l.sourceParam] = connected[l.targetParam] = true;
     for (const NodeLayout& L : layouts)
         for (const Row& r : L.rows)
             if (hasPort(r.decl)) ports.push_back({r.param, view.toScreen(portPos(L, r)), r.decl.output, r.decl.type});
+    // Collapsed nodes keep their links: route them to the header.
+    for (const NodeLayout& L : layouts)
+        if (L.collapsed)
+            for (const ParamDecl& d : nodeTypeDecls(app.doc, m.nodes.find(L.node)->typeUid))
+                if (const Parameter* p = m.findParam(L.node, d.name))
+                    ports.push_back({p->uid, view.toScreen(portPos(L, Row{p->uid, d, 0})), d.output, d.type});
     auto portAt = [&](ImVec2 mouse) -> const PortHit* {
-        float radius = std::max(8.0f, (kPortRadius + 4) * zoom);
+        float radius = std::max(8.0f, (kPortRadius + 4) * z);
         for (const PortHit& p : ports) {
             float dx = mouse.x - p.pos.x, dy = mouse.y - p.pos.y;
             if (dx * dx + dy * dy <= radius * radius) return &p;
@@ -277,7 +361,7 @@ void drawCanvas(App& app, const Uid& graphUid) {
         return ImVec2(-1e6f, -1e6f);
     };
 
-    // ── Links ──
+    // ── Links, behind the nodes ──
     struct LabelHit {
         Uid link;
         ImVec2 min, max;
@@ -287,23 +371,23 @@ void drawCanvas(App& app, const Uid& graphUid) {
         if (l.graphUid != graphUid) continue;
         ImVec2 a = portPosOf(l.sourceParam), b = portPosOf(l.targetParam);
         const Parameter* src = m.params.find(l.sourceParam);
-        ImU32 col = src ? paramTypeColor(src->paramType()) : kMuted;
+        ImU32 col = src ? paramTypeColor(src->paramType()) : color::kPort;
         bool selected = app.ed.selection == l.uid;
-        drawLinkCurve(dl, a, b, selected ? IM_COL32(255, 255, 255, 255) : col, zoom, selected ? 3.0f : 2.0f);
-        // Every link runs through a converter: show it on the link.
-        float dx = std::max(40.0f * zoom, std::fabs(b.x - a.x) * 0.5f);
+        linkCurve(dl, a, b, selected ? color::kSelected : col, z, std::max(1.5f, (selected ? 3.0f : 2.0f) * z));
+        float dx = std::max(50.0f * z, std::fabs(b.x - a.x) * 0.5f);
         ImVec2 mid = bezierPoint(a, ImVec2(a.x + dx, a.y), ImVec2(b.x - dx, b.y), b, 0.5f);
         const Converter* conv = m.converters.find(l.converterUid);
-        std::string label = conv ? conv->label : "?";
         if (drawText) {
-            float w = textWidth(label) + 10 * zoom, h = fontSize + 4 * zoom;
+            std::string label = std::string(icon::kArrowRightLeft) + " " + (conv ? conv->label : "?");
+            float px = size::kFontSmall * z;
+            float w = textWidth(fonts().regular, px, label) + 12 * z, h = px + 8 * z;
             ImVec2 mn(mid.x - w * 0.5f, mid.y - h * 0.5f), mx(mid.x + w * 0.5f, mid.y + h * 0.5f);
-            dl->AddRectFilled(mn, mx, selected ? IM_COL32(110, 85, 160, 255) : IM_COL32(52, 44, 74, 240), h * 0.5f);
-            dl->AddRect(mn, mx, kConverterPurple, h * 0.5f);
-            text(ImVec2(mn.x + 5 * zoom, mn.y + 2 * zoom), IM_COL32(225, 215, 245, 255), label);
+            dl->AddRectFilled(mn, mx, color::kNode, h * 0.5f);
+            dl->AddRect(mn, mx, selected ? color::kSelected : withAlpha(col, 0.7f), h * 0.5f, 0, 1.0f);
+            text(fonts().regular, px, ImVec2(mn.x + 6 * z, mn.y + 3 * z), color::kText, label);
             labels.push_back({l.uid, mn, mx});
         } else {
-            dl->AddCircleFilled(mid, 4, kConverterPurple);
+            dl->AddCircleFilled(mid, 4, col);
             labels.push_back({l.uid, ImVec2(mid.x - 5, mid.y - 5), ImVec2(mid.x + 5, mid.y + 5)});
         }
     }
@@ -312,67 +396,145 @@ void drawCanvas(App& app, const Uid& graphUid) {
     for (const NodeLayout& L : layouts) {
         ImVec2 mn = view.toScreen(L.pos);
         ImVec2 mx = view.toScreen({L.pos.x + kNodeWidth, L.pos.y + L.height});
+        float r = size::kRadius * z;
         bool selected = app.ed.selection == L.node;
-        float round = 6 * zoom;
-        dl->AddRectFilled(ImVec2(mn.x + 3, mn.y + 4), ImVec2(mx.x + 3, mx.y + 4), IM_COL32(0, 0, 0, 70), round);
-        dl->AddRectFilled(mn, mx, IM_COL32(36, 40, 48, 250), round);
-        ImU32 headerCol = L.error.empty() ? categoryColor(L.category) : IM_COL32(190, 60, 60, 255);
-        ImVec2 hmx = view.toScreen({L.pos.x + kNodeWidth, L.pos.y + kHeaderHeight});
-        dl->AddRectFilled(mn, hmx, headerCol, round, ImDrawFlags_RoundTop);
-        text(ImVec2(mn.x + 8 * zoom, mn.y + 4 * zoom), IM_COL32(255, 255, 255, 255),
-             L.label + (L.error.empty() ? "" : "  (!)"), (kNodeWidth - 12) * zoom);
-        dl->AddRect(mn, mx, selected ? IM_COL32(255, 255, 255, 230) : IM_COL32(70, 76, 90, 255), round, 0, selected ? 2.0f : 1.0f);
-
-        if (L.preview) {
-            ImVec2 pmn = view.toScreen({L.pos.x + 6, L.pos.y + kHeaderHeight + 4});
-            ImVec2 pmx = view.toScreen({L.pos.x + kNodeWidth - 6, L.pos.y + kHeaderHeight + L.previewHeight - 4});
-            dl->AddRectFilled(pmn, pmx, IM_COL32(0, 0, 0, 255));
-            // The node's texture output, or for the Output node its input.
-            TexRef tex;
-            for (const Row& r : L.rows)
-                if (r.decl.type == ParamType::Texture && (r.decl.output || L.label == "Output"))
-                    if (const LiveValue* v = app.rt.liveValue(r.param))
-                        if (auto t = std::get_if<TexRef>(v)) tex = *t;
-            if (tex.tex) dl->AddImage((ImTextureID)(intptr_t)tex.tex, pmn, pmx, ImVec2(0, 1), ImVec2(1, 0));
+        const Category& cat = *L.category;
+        if (!L.collapsed) dl->AddRectFilled(mn, mx, color::kNode, r);
+        ImVec2 hmx = view.toScreen({L.pos.x + kNodeWidth, L.pos.y + kHeader});
+        dl->AddRectFilled(mn, hmx, cat.color, r, L.collapsed ? ImDrawFlags_RoundCornersAll : ImDrawFlags_RoundCornersTop);
+        // Header: chevron, category icon, label; error and preview toggle on the right.
+        float hy = mn.y + (kHeader * z - fs) * 0.5f - 1 * z;
+        text(fonts().regular, fs, ImVec2(mn.x + 9 * z, hy), cat.text, L.collapsed ? icon::kChevronRight : icon::kChevronDown);
+        text(fonts().regular, fs, ImVec2(mn.x + 26 * z, hy), cat.text, cat.icon);
+        float rightX = mx.x - 10 * z;
+        if (L.hasPreview && !L.collapsed) {
+            rightX -= fs;
+            text(fonts().regular, fs, ImVec2(rightX, hy), cat.text, L.previewShown ? icon::kMinus : icon::kPlus);
+            rightX -= 8 * z;
+        }
+        if (!L.error.empty()) {
+            rightX -= fs;
+            text(fonts().regular, fs, ImVec2(rightX, hy), cat.text, icon::kTriangleAlert);
+            rightX -= 8 * z;
+        }
+        text(fonts().semibold, fs, ImVec2(mn.x + 44 * z, hy), cat.text, L.label, rightX - (mn.x + 44 * z));
+        ImU32 border = !L.error.empty() ? color::kError : selected ? color::kSelected : 0;
+        if (border) dl->AddRect(ImVec2(mn.x - 1, mn.y - 1), ImVec2(mx.x + 1, mx.y + 1), border, r, 0, 1.0f);
+        if (L.collapsed) {
+            for (const PortHit& p : ports)
+                if (std::fabs(p.pos.y - (mn.y + kHeader * z * 0.5f)) < 1 && (std::fabs(p.pos.x - mn.x) < 1 || std::fabs(p.pos.x - mx.x) < 1) && connected.count(p.param))
+                    dl->AddCircleFilled(p.pos, kPortRadius * z * 0.7f, paramTypeColor(p.type));
+            continue;
         }
 
-        for (const Row& r : L.rows) {
-            ImVec2 rowMin = view.toScreen({L.pos.x, L.pos.y + r.y - kRowHeight * 0.5f});
-            float ty = rowMin.y + (kRowHeight * zoom - fontSize) * 0.5f;
-            bool linked = !r.decl.output && m.linkInto(r.param);
-            ImU32 nameCol = IM_COL32(200, 205, 215, 255);
-            std::string value = rowValue(app, r);
-            if (r.decl.output) {
-                float w = textWidth(r.decl.name);
-                text(ImVec2(mx.x - 12 * zoom - w, ty), nameCol, r.decl.name);
-                text(ImVec2(mn.x + 10 * zoom, ty), IM_COL32(140, 148, 160, 255), value, (kNodeWidth * 0.5f) * zoom);
+        if (L.previewShown) {
+            ImVec2 pmn = view.toScreen({L.pos.x + kMargin, L.pos.y + L.previewY});
+            ImVec2 pmx = view.toScreen({L.pos.x + kNodeWidth - kMargin, L.pos.y + L.previewY + (kNodeWidth - 2 * kMargin) * 9.0f / 16.0f});
+            DrawChecker(dl, pmn, pmx, 30 * z, r);
+            TexRef tex;
+            for (const Row& row : L.rows)
+                if (row.decl.type == ParamType::Texture && (row.decl.output || L.label == "Output"))
+                    if (const LiveValue* v = app.rt.liveValue(row.param))
+                        if (auto t = std::get_if<TexRef>(v)) tex = *t;
+            if (tex.tex) dl->AddImageRounded((ImTextureID)(intptr_t)tex.tex, pmn, pmx, ImVec2(0, 1), ImVec2(1, 0), IM_COL32_WHITE, r);
+        }
+
+        for (const Row& row : L.rows) {
+            const Parameter* p = m.params.find(row.param);
+            if (!p) continue;
+            const ParamDecl& d = row.decl;
+            float y0 = L.pos.y + row.y;
+            ImVec2 rowMin = view.toScreen({L.pos.x, y0});
+            float ty = rowMin.y + (kRow * z - fs) * 0.5f - 1 * z;
+            bool linked = connected.count(row.param) != 0;
+            ImVec2 w0 = view.toScreen({L.pos.x + kMargin, y0 + (kRow - kWidget) * 0.5f});
+            ImVec2 w1 = view.toScreen({L.pos.x + kNodeWidth - kMargin, y0 + (kRow + kWidget) * 0.5f});
+            if (d.output) {
+                float tw = textWidth(fonts().regular, fs, d.name);
+                text(fonts().regular, fs, ImVec2(mx.x - 14 * z - tw, ty), color::kText, d.name);
+            } else if (d.type == ParamType::Float) {
+                float v = rowFloat(app, row, *p);
+                float t = d.max > d.min ? std::clamp((v - d.min) / (d.max - d.min), 0.0f, 1.0f) : 0;
+                dl->AddRectFilled(w0, w1, color::kField, r);
+                if (t > 0) dl->AddRectFilled(w0, ImVec2(w0.x + (w1.x - w0.x) * t, w1.y), linked ? withAlpha(color::kAccent, 0.55f) : color::kAccent, r,
+                                             t > 0.999f ? ImDrawFlags_RoundCornersAll : ImDrawFlags_RoundCornersLeft);
+                char buf[32];
+                std::snprintf(buf, sizeof buf, "%.2f", v);
+                float vw = textWidth(fonts().regular, fs, buf);
+                text(fonts().regular, fs, ImVec2(w0.x + 8 * z, ty), color::kText, d.name, (w1.x - w0.x) - vw - 24 * z);
+                text(fonts().regular, fs, ImVec2(w1.x - 8 * z - vw, ty), color::kText, buf);
+            } else if (d.type == ParamType::Choice) {
+                dl->AddRectFilled(w0, w1, color::kField, r);
+                std::string value = moduleFor(d.type).describe(p->value, d);
+                if (const LiveValue* lv = app.rt.liveValue(row.param)) value = describeLive(*lv, &d);
+                text(fonts().regular, fs, ImVec2(w0.x + 8 * z, ty), linked ? color::kTextDim : color::kText, value, (w1.x - w0.x) - 30 * z);
+                text(fonts().regular, fs, ImVec2(w1.x - 18 * z, ty), color::kText, icon::kChevronDown);
             } else {
-                text(ImVec2(mn.x + 12 * zoom, ty), nameCol, r.decl.name, kNodeWidth * 0.45f * zoom);
-                if (r.decl.type == ParamType::Color && !linked) {
-                    if (const Parameter* p = m.params.find(r.param)) {
-                        Color c = valueAsColor(p->value);
-                        ImVec2 sw(mx.x - 30 * zoom, rowMin.y + 4 * zoom);
-                        dl->AddRectFilled(sw, ImVec2(mx.x - 10 * zoom, rowMin.y + (kRowHeight - 4) * zoom),
-                                          ImGui::ColorConvertFloat4ToU32(ImVec4(c.r, c.g, c.b, 1)), 2);
+                text(fonts().regular, fs, ImVec2(mn.x + 14 * z, ty), color::kText, d.name, kNodeWidth * 0.5f * z);
+                float right = w1.x;
+                if (d.type == ParamType::Bool) {
+                    bool b = valueAsFloat(p->value) > 0.5f;
+                    if (const LiveValue* lv = app.rt.liveValue(row.param)) b = app.rt.toNumber(*lv) > 0.5f;
+                    float s = 14 * z;
+                    ImVec2 c0(right - s, rowMin.y + (kRow * z - s) * 0.5f), c1(right, c0.y + s);
+                    if (b) {
+                        dl->AddRectFilled(c0, c1, linked ? color::kTextDim : color::kText, 3 * z);
+                        text(fonts().regular, 11 * z, ImVec2(c0.x + 1.5f * z, c0.y + 0.5f * z), color::kNode, icon::kCheck);
+                    } else {
+                        dl->AddRect(c0, c1, linked ? color::kTextDim : color::kText, 3 * z, 0, 1.5f * z);
                     }
-                } else {
-                    float w = textWidth(value);
-                    ImU32 valCol = linked ? IM_COL32(180, 160, 230, 255) : IM_COL32(235, 200, 120, 255);
-                    text(ImVec2(mx.x - 10 * zoom - w, ty), valCol, value);
+                } else if (d.type == ParamType::Color) {
+                    Color c = valueAsColor(p->value);
+                    if (const LiveValue* lv = app.rt.liveValue(row.param)) c = app.rt.toColor(*lv);
+                    float s = 16 * z;
+                    ImVec2 c0(right - s - 8 * z, rowMin.y + (kRow * z - s) * 0.5f);
+                    dl->AddRectFilled(ImVec2(c0.x - 1, c0.y - 1), ImVec2(c0.x + s + 1, c0.y + s + 1), color::kText, 4 * z);
+                    dl->AddRectFilled(c0, ImVec2(c0.x + s, c0.y + s), ImGui::ColorConvertFloat4ToU32(ImVec4(c.r, c.g, c.b, 1)), 3 * z);
+                } else if (d.type == ParamType::ColorList) {
+                    ColorList list = std::holds_alternative<ColorList>(p->value) ? std::get<ColorList>(p->value) : ColorList{};
+                    if (const LiveValue* lv = app.rt.liveValue(row.param))
+                        if (auto l = std::get_if<ColorList>(lv)) list = *l;
+                    float s = 12 * z, x = right - 8 * z;
+                    for (auto it = list.rbegin(); it != list.rend(); ++it) {
+                        x -= s;
+                        ImVec2 c0(x, rowMin.y + (kRow * z - s) * 0.5f);
+                        dl->AddRectFilled(c0, ImVec2(c0.x + s, c0.y + s), ImGui::ColorConvertFloat4ToU32(ImVec4(it->r, it->g, it->b, 1)), 2 * z);
+                        x -= 3 * z;
+                    }
+                } else if (d.type == ParamType::Label) {
+                    std::string s = moduleFor(d.type).describe(p->value, d);
+                    float tw = textWidth(fonts().regular, fs, s);
+                    text(fonts().regular, fs, ImVec2(right - tw, ty), color::kTextDim, s);
+                } else if (linked) {
+                    if (const LiveValue* lv = app.rt.liveValue(row.param)) {
+                        std::string s = describeLive(*lv, &d);
+                        float tw = textWidth(fonts().regular, fs, s);
+                        text(fonts().regular, fs, ImVec2(right - tw, ty), color::kTextDim, s);
+                    }
                 }
             }
-            if (hasPort(r.decl)) {
-                ImVec2 pp = view.toScreen(portPos(L, r));
-                ImU32 pc = paramTypeColor(r.decl.type);
-                bool connected = linked || r.decl.output;
-                dl->AddCircleFilled(pp, kPortRadius * zoom, connected ? pc : IM_COL32(36, 40, 48, 255));
-                dl->AddCircle(pp, kPortRadius * zoom, pc, 0, 1.5f);
+            if (hasPort(d)) {
+                ImVec2 pp = view.toScreen(portPos(L, row));
+                ImU32 pc = d.type == ParamType::Any ? color::kPort : paramTypeColor(d.type);
+                float pr = kPortRadius * z;
+                dl->AddCircleFilled(pp, pr, linked ? pc : color::kNode);
+                dl->AddCircle(pp, pr - 0.75f * z, pc, 0, 1.5f * z);
             }
+        }
+        if (!L.error.empty()) {
+            ImVec2 e0 = view.toScreen({L.pos.x + kMargin, L.pos.y + L.errorY});
+            ImVec2 e1 = view.toScreen({L.pos.x + kNodeWidth - kMargin, L.pos.y + L.errorY + kErrorStrip});
+            dl->AddRectFilled(e0, e1, color::kErrorBg, 3 * z);
+            float px = size::kFontSmall * z;
+            float ey = e0.y + (kErrorStrip * z - px) * 0.5f - 1 * z;
+            text(fonts().regular, px, ImVec2(e0.x + 8 * z, ey), color::kErrorText, icon::kTriangleAlert);
+            text(fonts().regular, px, ImVec2(e0.x + 26 * z, ey), color::kErrorText, L.error);
         }
     }
 
     // ── Interaction ──
     ImVec2 mouse = io.MousePos;
+    auto inRect = [&](ImVec2 a, ImVec2 b) { return mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y; };
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         g_drag = Interaction{};
         g_drag.pressMouse = mouse;
@@ -391,7 +553,7 @@ void drawCanvas(App& app, const Uid& graphUid) {
         } else {
             bool hit = false;
             for (const LabelHit& lh : labels)
-                if (mouse.x >= lh.min.x && mouse.x <= lh.max.x && mouse.y >= lh.min.y && mouse.y <= lh.max.y) {
+                if (inRect(lh.min, lh.max)) {
                     app.select(lh.link);
                     hit = true;
                     break;
@@ -399,32 +561,54 @@ void drawCanvas(App& app, const Uid& graphUid) {
             for (auto it = layouts.rbegin(); !hit && it != layouts.rend(); ++it) {
                 const NodeLayout& L = *it;
                 ImVec2 mn = view.toScreen(L.pos), mx = view.toScreen({L.pos.x + kNodeWidth, L.pos.y + L.height});
-                if (mouse.x < mn.x || mouse.x > mx.x || mouse.y < mn.y || mouse.y > mx.y) continue;
+                if (!inRect(mn, mx)) continue;
                 hit = true;
                 app.select(L.node);
                 g_drag.mode = Interaction::Move;
                 g_drag.node = L.node;
                 g_drag.startPos = L.pos;
-                // Rows: scrub floats, toggle bools, cycle choices.
-                for (const Row& r : L.rows) {
-                    ImVec2 rmn = view.toScreen({L.pos.x, L.pos.y + r.y - kRowHeight * 0.5f});
-                    ImVec2 rmx = view.toScreen({L.pos.x + kNodeWidth, L.pos.y + r.y + kRowHeight * 0.5f});
-                    if (r.decl.output || mouse.y < rmn.y || mouse.y > rmx.y || mouse.x < rmn.x + (kNodeWidth * 0.4f) * zoom) continue;
-                    if (m.linkInto(r.param)) break;
-                    Parameter* p = m.params.find(r.param);
+                float lx = (mouse.x - mn.x) / z, ly = (mouse.y - mn.y) / z;
+                if (ly < kHeader) {
+                    // Header buttons: collapse on the chevron, preview toggle on the right.
+                    if (lx < 22) {
+                        if (L.collapsed) app.ed.collapsedNodes.erase(L.node);
+                        else app.ed.collapsedNodes.insert(L.node);
+                        g_drag.mode = Interaction::None;
+                    } else if (L.hasPreview && !L.collapsed && lx > kNodeWidth - 26) {
+                        if (L.previewShown) app.ed.hiddenPreviews.insert(L.node);
+                        else app.ed.hiddenPreviews.erase(L.node);
+                        g_drag.mode = Interaction::None;
+                    }
+                    break;
+                }
+                for (const Row& row : L.rows) {
+                    if (ly < row.y || ly > row.y + kRow || row.decl.output || lx < kMargin) continue;
+                    if (m.linkInto(row.param)) break;
+                    Parameter* p = m.params.find(row.param);
                     if (!p) break;
-                    if (r.decl.type == ParamType::Float) {
-                        g_drag.mode = Interaction::Scrub;
-                        g_drag.param = r.param;
-                        g_drag.startValue = valueAsFloat(p->value);
-                    } else if (r.decl.type == ParamType::Bool) {
+                    const ParamDecl& d = row.decl;
+                    if (d.type == ParamType::Float) {
+                        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                            g_drag.popupParam = row.param;
+                            g_drag.openPopup = "##nodeFloat";
+                            g_drag.mode = Interaction::None;
+                        } else {
+                            g_drag.mode = Interaction::Scrub;
+                            g_drag.param = row.param;
+                            g_drag.startValue = valueAsFloat(p->value);
+                        }
+                    } else if (d.type == ParamType::Choice && !d.options.empty()) {
+                        g_drag.popupParam = row.param;
+                        g_drag.openPopup = "##nodeChoice";
+                        g_drag.mode = Interaction::None;
+                    } else if (d.type == ParamType::Bool && lx > kNodeWidth - 40) {
                         p->value = !(valueAsFloat(p->value) > 0.5f);
                         g_drag.mode = Interaction::None;
-                        app.commit("Toggle " + r.decl.name);
-                    } else if (r.decl.type == ParamType::Choice && !r.decl.options.empty()) {
-                        p->value = ((int)valueAsFloat(p->value) + 1) % (int)r.decl.options.size();
+                        app.commit("Toggle " + d.name);
+                    } else if (d.type == ParamType::Color && lx > kNodeWidth - 50) {
+                        g_drag.popupParam = row.param;
+                        g_drag.openPopup = "##nodeColor";
                         g_drag.mode = Interaction::None;
-                        app.commit("Change " + r.decl.name);
                     }
                     break;
                 }
@@ -441,10 +625,8 @@ void drawCanvas(App& app, const Uid& graphUid) {
     }
     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !portAt(mouse)) {
         bool onNode = false;
-        for (const NodeLayout& L : layouts) {
-            ImVec2 mn = view.toScreen(L.pos), mx = view.toScreen({L.pos.x + kNodeWidth, L.pos.y + L.height});
-            onNode |= mouse.x >= mn.x && mouse.x <= mx.x && mouse.y >= mn.y && mouse.y <= mx.y;
-        }
+        for (const NodeLayout& L : layouts)
+            onNode |= inRect(view.toScreen(L.pos), view.toScreen({L.pos.x + kNodeWidth, L.pos.y + L.height}));
         if (!onNode) {
             g_drag.quickAddPos = view.toCanvas(mouse);
             g_drag.openQuickAdd = true;
@@ -463,8 +645,8 @@ void drawCanvas(App& app, const Uid& graphUid) {
             break;
         case Interaction::Move:
             if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-                float dx = (mouse.x - g_drag.pressMouse.x) / zoom, dy = (mouse.y - g_drag.pressMouse.y) / zoom;
-                if (std::fabs(dx) + std::fabs(dy) > 2 / zoom) g_drag.changed = true;
+                float dx = (mouse.x - g_drag.pressMouse.x) / z, dy = (mouse.y - g_drag.pressMouse.y) / z;
+                if (std::fabs(dx) + std::fabs(dy) > 2 / z) g_drag.changed = true;
                 if (g_drag.changed) app.ed.nodePositions[g_drag.node] = {g_drag.startPos.x + dx, g_drag.startPos.y + dy};
             } else {
                 if (g_drag.changed) app.commit("Move node");
@@ -477,7 +659,7 @@ void drawCanvas(App& app, const Uid& graphUid) {
                 auto decl = p ? declFor(app.doc, *p) : std::nullopt;
                 if (p && decl) {
                     float range = decl->max - decl->min;
-                    float speed = range / (160.0f * zoom) * (io.KeyShift ? 0.1f : 1.0f);
+                    float speed = range / ((kNodeWidth - 2 * kMargin) * z) * (io.KeyShift ? 0.1f : 1.0f);
                     float v = g_drag.startValue + (mouse.x - g_drag.pressMouse.x) * speed;
                     if (!io.KeyAlt) v = std::clamp(v, decl->min, decl->max);
                     if (v != valueAsFloat(p->value)) {
@@ -494,9 +676,9 @@ void drawCanvas(App& app, const Uid& graphUid) {
         case Interaction::LinkDrag: {
             ImVec2 from = portPosOf(g_drag.param);
             const Parameter* p = m.params.find(g_drag.param);
-            ImU32 col = p ? paramTypeColor(p->paramType()) : kMuted;
-            if (g_drag.fromOutput) drawLinkCurve(dl, from, mouse, col, zoom, 2);
-            else drawLinkCurve(dl, mouse, from, col, zoom, 2);
+            ImU32 col = p ? paramTypeColor(p->paramType()) : color::kPort;
+            if (g_drag.fromOutput) linkCurve(dl, from, mouse, col, z, 2);
+            else linkCurve(dl, mouse, from, col, z, 2);
             if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
                 std::string why;
                 const PortHit* target = portAt(mouse);
@@ -519,7 +701,6 @@ void drawCanvas(App& app, const Uid& graphUid) {
         default: break;
     }
 
-    // Zoom around the mouse.
     if (hovered && io.MouseWheel != 0) {
         Vec2 before = view.toCanvas(mouse);
         gv.zoom = std::clamp(gv.zoom * std::pow(1.15f, io.MouseWheel), 0.25f, 2.5f);
@@ -529,52 +710,53 @@ void drawCanvas(App& app, const Uid& graphUid) {
     if (layouts.size() <= 1) {
         const char* hint = "Double-click to add a node. Drag between ports to link.";
         ImVec2 ts = ImGui::CalcTextSize(hint);
-        dl->AddText(ImVec2(origin.x + (size.x - ts.x) * 0.5f, origin.y + size.y - ts.y - 12), IM_COL32(140, 148, 160, 255), hint);
+        dl->AddText(ImVec2(origin.x + (size.x - ts.x) * 0.5f, end.y - ts.y - 16), color::kTextDim, hint);
     }
     dl->PopClipRect();
 
+    // Zoom and fit, top right of the canvas.
+    char zoomText[16];
+    std::snprintf(zoomText, sizeof zoomText, "%d%%", (int)std::lround(gv.zoom * 100));
+    float bx = end.x - 12 - size::kIconButton;
+    ImGui::SetCursorScreenPos(ImVec2(bx, origin.y + 10));
+    if (IconButton("##fit", icon::kScan, false, "Fit the graph in view")) g_fitGraph = graphUid;
+    dl->AddText(ImVec2(bx - 6 - ImGui::CalcTextSize(zoomText).x, origin.y + 10 + (size::kIconButton - size::kFont) * 0.5f - 1), color::kTextDim, zoomText);
+
     quickAddPopup(app, graphUid);
+    nodeRowPopups(app);
 }
 
 } // namespace
 
-static Uid g_fitGraph;
-
 void drawGraphEditor(App& app) {
-    if (!ImGui::Begin("Graph editor")) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    bool visible = ImGui::Begin("Graph editor");
+    ImGui::PopStyleVar();
+    if (!visible) {
         ImGui::End();
         return;
     }
     Model& m = app.doc.model;
-
-    if (ImGui::Button("+ Graph")) {
-        Uid g = ops::addGraph(app.doc, "Graph " + std::to_string(m.graphs.size() + 1));
-        app.ed.openGraph(g);
-        app.select(g);
-        app.commit("New graph");
-    }
-    if (m.graphs.contains(app.ed.activeGraph)) {
-        GraphView& gv = app.ed.graphViews[app.ed.activeGraph];
-        ImGui::SameLine();
-        if (ImGui::Button("Fit")) g_fitGraph = app.ed.activeGraph;
-        ImGui::SameLine();
-        ImGui::TextDisabled("%d%%", (int)std::lround(gv.zoom * 100));
-        ImGui::SameLine();
-        Graph* g = m.graphs.find(app.ed.activeGraph);
-        ImGui::TextDisabled("· %d×%d · RMB/MMB pan · wheel zoom", (int)g->resolution.x, (int)g->resolution.y);
-    }
-
     if (app.ed.openGraphs.empty()) {
         app.ed.activeGraph = {};
-        ImVec2 avail = ImGui::GetContentRegionAvail();
+        ImVec2 p = ImGui::GetCursorScreenPos(), avail = ImGui::GetContentRegionAvail();
+        ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + avail.x, p.y + avail.y), color::kPanel);
         const char* msg = "Create a graph to start patching.";
         ImVec2 ts = ImGui::CalcTextSize(msg);
-        ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + (avail.x - ts.x) * 0.5f, ImGui::GetCursorPosY() + avail.y * 0.4f));
-        ImGui::TextDisabled("%s", msg);
+        ImGui::SetCursorScreenPos(ImVec2(p.x + (avail.x - ts.x) * 0.5f, p.y + avail.y * 0.45f));
+        TextColored(color::kTextDim, msg);
+        ImGui::SetCursorScreenPos(ImVec2(p.x + (avail.x - 110) * 0.5f, p.y + avail.y * 0.45f + 24));
+        if (ImGui::Button((std::string(icon::kPlus) + "  New graph").c_str(), ImVec2(110, 0))) {
+            Uid g = ops::addGraph(app.doc, "Graph " + std::to_string(m.graphs.size() + 1));
+            app.ed.openGraph(g);
+            app.select(g);
+            app.commit("New graph");
+        }
         ImGui::End();
         return;
     }
 
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12, 6));
     if (ImGui::BeginTabBar("graphs", ImGuiTabBarFlags_Reorderable | ImGuiTabBarFlags_AutoSelectNewTabs)) {
         std::vector<Uid> open = app.ed.openGraphs;
         for (const Uid& g : open) {
@@ -582,24 +764,26 @@ void drawGraphEditor(App& app) {
             if (!graph) continue;
             bool keep = true;
             ImGuiTabItemFlags flags = app.ed.focusGraph == g ? ImGuiTabItemFlags_SetSelected : 0;
-            std::string label = graph->name + "###" + toString(g);
+            std::string label = std::string(icon::kWorkflow) + "  " + graph->name + "###" + toString(g);
             if (ImGui::BeginTabItem(label.c_str(), &keep, flags)) {
+                ImGui::PopStyleVar();
                 app.ed.activeGraph = g;
                 if (!app.ed.graphViews.count(g)) g_fitGraph = g;   // first time shown
                 if (g_fitGraph == g) {
-                    GraphView& gv = app.ed.graphViews[g];
                     std::vector<NodeLayout> layouts = layoutGraph(app, g);
-                    fitView(app, layouts, gv, ImGui::GetContentRegionAvail());
+                    fitView(layouts, app.ed.graphViews[g], ImGui::GetContentRegionAvail());
                     g_fitGraph = {};
                 }
                 drawCanvas(app, g);
                 ImGui::EndTabItem();
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12, 6));
             }
             if (!keep) std::erase(app.ed.openGraphs, g);
         }
         app.ed.focusGraph = {};
         ImGui::EndTabBar();
     }
+    ImGui::PopStyleVar();
     ImGui::End();
 }
 

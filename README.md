@@ -41,6 +41,8 @@ window (handy for CI or bug reports).
 | [stduuid](https://github.com/mariusbancila/stduuid) | `uuid` for every entity | `third_party/stduuid` (already in the repo) |
 | [nlohmann/json 3.12](https://github.com/nlohmann/json) | `.tsh` headers, project files, data model view | FetchContent |
 | [stb_image / stb_image_write](https://github.com/nothings/stb) | image media, screenshots | FetchContent (pinned commit) |
+| [Inter 4.1](https://github.com/rsms/inter) | UI text | `assets/fonts` (subset, embedded at build time) |
+| [Lucide](https://lucide.dev) icon font | UI icons | `assets/fonts` (subset, embedded at build time) |
 
 The rendering is plain OpenGL 3.3 core. Everything is fullscreen-quad shader passes into
 FBOs, so no 3D engine is needed. If 3D scenes become a node type later, the
@@ -75,8 +77,12 @@ src/
              (incl. the 8×8 texture → value readback), compositor, media
              textures, playback (hold points, loops, cue points)
   ui/        App (frame loop, menus, shortcuts, dock layout) and the panels:
-             Assets, Graph editor, Inspector (+ shader editor), Data model,
-             Output, Timeline; ParamWidgets = the ImGui half of each module
+             ProjectPanel (Project / Library / Graphs tabs), GraphEditor,
+             Inspector (+ shader editor), TimelinePanel, Output, Data model
+    Theme.*          design tokens: colours, sizes, fonts, node categories
+    Widgets.*        the design's controls (bar slider, dropdown, toggle…)
+    Icons.h          Lucide codepoints of the embedded icon font
+    ParamWidgets.*   the ImGui half of each parameter module
 tests/       model tests (linking, cascades, recompile, JSON, save/load,
              undo, playback)
 ```
@@ -84,22 +90,50 @@ tests/       model tests (linking, cascades, recompile, JSON, save/load,
 A project saves as a folder: `project.tessera` (model + node positions, JSON)
 plus the project files (user shaders, copied images) at their relative paths.
 
+## Interface
+
+The UI follows the Figma file *Tessera* (page **Components**), drawn there at
+3× and implemented at 1×:
+
+- **Project panel**: *Project* (search, import, folder tree, breadcrumb,
+  asset grid with thumbnails), *Library* (node types grouped by category with
+  counts) and *Graphs*, as three docked tabs.
+- **Nodes**: category colours (Media, Generators, Effects, Variables,
+  Converters, Other), live preview, outputs then inputs with inline bar
+  sliders, dropdowns, checkboxes and swatches, type-coloured ports (filled when
+  linked), and the Default / Selected / Error / Collapsed states.
+- **Inspector**: kind badge, name and description, then collapsible
+  *Parameters*, *Advanced* and *Info* sections with type dots and link chips.
+- **Timeline**: FPS, Time / Beat, transport with marker navigation, zoom,
+  add cue / hold / loop, timecode; a sidebar of timelines; clips coloured by
+  source, dashed effect clips, effect badges, the loop region and markers.
+
+The design changed the model in three places: timelines have a `name` (a
+project can hold several), loops have a `timelineUid`, and generator shaders
+can be clip sources (an open decision in the architecture, §9).
+The Output monitor and Data model view are not in the design; they use the
+same tokens. Graph folders, shown in the design's *Graphs* tab, are not
+modelled yet.
+
 ## Using it
 
-- **Assets**: import media or shaders, create shaders and folders (new files
-  land in the selected folder), built-ins, graphs (+ *To timeline*), node
-  palette. Drag any item into a graph or onto the timeline; double-click adds
-  it to the open graph.
+- **Project / Library / Graphs**: import files, create folders (new files land
+  in the selected folder; right-click for *New shader*), browse node types and
+  graphs. Drag any item into a graph or onto the timeline; double-click adds it
+  to the open graph (or opens a graph).
 - **Graph editor**: drag between ports to link (the converter shows on the
   link; click it for its settings), drag from a linked input to re-route it.
-  Drag a value on a node to scrub it (Shift: fine, Alt: past the range); click
-  bools and choices to change them. Double-click the canvas for quick-add.
-  Right/middle drag pans, the wheel zooms, *Fit* frames the graph.
-- **Timeline**: drop graphs or media for content clips. A filter shader on
-  empty space makes an effect clip, and on a content clip it adds an Effect.
-  Drag clips, resize them by their edges, move markers and loop ends (snaps to
-  0.25 s, Alt disables). Click or drag the ruler to scrub. The wheel scrolls,
-  Ctrl+wheel zooms.
+  Drag a bar on a node to change it (Shift: fine, Alt: past the range),
+  double-click it to type a value; click dropdowns, checkboxes and swatches.
+  The header chevron collapses a node, the minus hides its preview.
+  Double-click the canvas for quick-add. Right/middle drag pans, the wheel
+  zooms, the frame button fits the graph.
+- **Timeline**: pick a timeline in the sidebar (+ adds one). Drop graphs,
+  media or generator shaders for content clips; a filter shader on empty space
+  makes an effect clip, and on a content clip it adds an Effect. Drag clips,
+  resize them by their edges, move markers and loop ends (snaps to 0.25 s, or
+  to beats in Beat mode; Alt disables). Click or drag the ruler to scrub.
+  Right-click for tracks and markers. The wheel scrolls, Ctrl+wheel zooms.
 - **Inspector**: every selected entity. For a shader: the code editor,
   *Compile* / Ctrl+Enter, errors with `.tsh` line numbers, *Copy into project*
   for built-ins.
