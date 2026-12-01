@@ -104,13 +104,14 @@ The UI follows the Figma file *Tessera* (page **Components**), drawn there at
   linked), and the Default / Selected / Error / Collapsed states.
 - **Inspector**: kind badge, name and description, then collapsible
   *Parameters*, *Advanced* and *Info* sections with type dots and link chips.
-- **Timeline**: FPS, Time / Beat, transport with marker navigation, zoom,
+- **Timeline**: Time / Beat, transport with marker navigation, zoom,
   add cue / hold / loop, timecode; a sidebar of timelines; clips coloured by
   source, dashed effect clips, effect badges, the loop region and markers.
 
 Every panel uses the design's background (`#0d1014`) under a dark header
 bar (`#07090b`) with its tabs; the graph sits in a frame of its own
-(`#07090b`, outlined `#2a2f38`). The Output monitor sits above the Inspector.
+(`#07090b`, outlined `#2a2f38`). The Output monitor sits above the Inspector,
+which runs the full height beside the timeline.
 Links fade from the colour of their source type to that of their target, and
 a linked input shows only its name.
 

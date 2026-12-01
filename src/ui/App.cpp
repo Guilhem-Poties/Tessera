@@ -221,17 +221,19 @@ void App::drawMenuBar() {
 void App::drawDockspace() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     // Bump the name when the default layout changes, so saved layouts are rebuilt.
-    ImGuiID dock = ImGui::GetID("TesseraDockspace3");
+    ImGuiID dock = ImGui::GetID("TesseraDockspace4");
     if (!ImGui::DockBuilderGetNode(dock) || resetLayout) {
         resetLayout = false;
         ImGui::DockBuilderRemoveNode(dock);
         ImGui::DockBuilderAddNode(dock, ImGuiDockNodeFlags_DockSpace | ImGuiDockNodeFlags_NoWindowMenuButton);
         ImGui::DockBuilderSetNodeSize(dock, vp->WorkSize);
         ImGuiID left, right, rightTop, bottom, center;
-        ImGui::DockBuilderSplitNode(dock, ImGuiDir_Down, 0.30f, &bottom, &center);
-        ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, &left, &center);
-        ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.27f, &right, &center);
-        ImGui::DockBuilderSplitNode(right, ImGuiDir_Up, 0.40f, &rightTop, &right);   // Output above the Inspector
+        // The right column (Output above the Inspector) runs the full height;
+        // the timeline spans the rest of the width.
+        ImGui::DockBuilderSplitNode(dock, ImGuiDir_Right, 0.24f, &right, &center);
+        ImGui::DockBuilderSplitNode(right, ImGuiDir_Up, 0.34f, &rightTop, &right);
+        ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.30f, &bottom, &center);
+        ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.24f, &left, &center);
         ImGui::DockBuilderDockWindow("Project", left);
         ImGui::DockBuilderDockWindow("Graph editor", center);
         ImGui::DockBuilderDockWindow("Output", rightTop);
