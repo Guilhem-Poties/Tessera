@@ -143,20 +143,12 @@ void App::frame(float dt) {
 
     drawMenuBar();
     drawDockspace();
-    ui::drawProjectTab(*this);
-    ui::drawLibraryTab(*this);
-    ui::drawGraphsTab(*this);
+    ui::drawProjectPanel(*this);
     ui::drawGraphEditor(*this);
     ui::drawOutputMonitor(*this);
     ui::drawInspector(*this);
-    ui::drawDataModelView(*this);
     ui::drawTimeline(*this);
     fileDialog.draw();
-    if (focusProjectTab_) {   // the project panel opens on its Project tab
-        ImGui::SetWindowFocus("Project");
-        ImGui::SetWindowFocus("Inspector");
-        focusProjectTab_ = false;
-    }
     handleShortcuts();
     updateTitle();
 }
@@ -229,26 +221,27 @@ void App::drawMenuBar() {
 void App::drawDockspace() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     // Bump the name when the default layout changes, so saved layouts are rebuilt.
-    ImGuiID dock = ImGui::GetID("TesseraDockspace2");
+    ImGuiID dock = ImGui::GetID("TesseraDockspace4");
     if (!ImGui::DockBuilderGetNode(dock) || resetLayout) {
         resetLayout = false;
         ImGui::DockBuilderRemoveNode(dock);
         ImGui::DockBuilderAddNode(dock, ImGuiDockNodeFlags_DockSpace | ImGuiDockNodeFlags_NoWindowMenuButton);
         ImGui::DockBuilderSetNodeSize(dock, vp->WorkSize);
-        ImGuiID left, right, bottom, center, centerRight;
-        ImGui::DockBuilderSplitNode(dock, ImGuiDir_Down, 0.30f, &bottom, &center);
-        ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, &left, &center);
-        ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.24f, &right, &center);
-        ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.36f, &centerRight, &center);
-        // The project panel's three tabs share one node, as in the design.
+        ImGuiID left, right, rightTop, bottom, center;
+        // The right column (Output above the Inspector) runs the full height;
+        // the timeline spans the rest of the width.
+        ImGui::DockBuilderSplitNode(dock, ImGuiDir_Right, 0.24f, &right, &center);
+        ImGui::DockBuilderSplitNode(right, ImGuiDir_Up, 0.34f, &rightTop, &right);
+        ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.30f, &bottom, &center);
+        ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.24f, &left, &center);
         ImGui::DockBuilderDockWindow("Project", left);
-        ImGui::DockBuilderDockWindow("Library", left);
-        ImGui::DockBuilderDockWindow("Graphs", left);
-        ImGui::DockBuilderDockWindow("Inspector", right);
-        ImGui::DockBuilderDockWindow("Data model", right);
-        ImGui::DockBuilderDockWindow("Timeline", bottom);
         ImGui::DockBuilderDockWindow("Graph editor", center);
-        ImGui::DockBuilderDockWindow("Output", centerRight);
+        ImGui::DockBuilderDockWindow("Output", rightTop);
+        ImGui::DockBuilderDockWindow("Inspector", right);
+        ImGui::DockBuilderDockWindow("Timeline", bottom);
+        // Panels draw their own headers, as in the design.
+        for (ImGuiID node : {left, center, rightTop, right, bottom})
+            ImGui::DockBuilderGetNode(node)->LocalFlags |= ImGuiDockNodeFlags_NoTabBar;
         ImGui::DockBuilderFinish(dock);
     }
     ImGui::DockSpaceOverViewport(dock, vp, ImGuiDockNodeFlags_NoWindowMenuButton);

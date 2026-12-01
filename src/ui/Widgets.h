@@ -33,6 +33,15 @@ bool SearchField(const char* id, const char* hint, std::string& text, float widt
 // Collapsible section header with a count on the right. Returns `open`.
 bool SectionHeader(const char* label, int count, bool& open);
 
+// Panel header (Figma "Panel header"): a dark bar with the panel's tabs. The
+// active tab sits on the panel colour; the others are dimmed. `equalWidth`
+// spreads the tabs across the bar. Returns true when the active tab changed.
+inline constexpr float kPanelHeaderHeight = 25;
+bool PanelHeader(const char* const* labels, int count, int& active, bool equalWidth);
+// Padded, scrollable content below a panel header. Always pair with EndPanelBody().
+void BeginPanelBody(const char* id, ImVec2 padding = ImVec2(12, 12), ImGuiWindowFlags flags = 0);
+void EndPanelBody();
+
 // Parameter type marker: a ring, filled when the parameter is linked.
 void TypeDot(ImDrawList* dl, ImVec2 center, ParamType type, bool filled, float radius = 4.0f);
 // Link icon and the source name, in the accent colour. Returns true on click.

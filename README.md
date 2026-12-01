@@ -78,7 +78,7 @@ src/
              textures, playback (hold points, loops, cue points)
   ui/        App (frame loop, menus, shortcuts, dock layout) and the panels:
              ProjectPanel (Project / Library / Graphs tabs), GraphEditor,
-             Inspector (+ shader editor), TimelinePanel, Output, Data model
+             Output, Inspector (+ shader editor), TimelinePanel
     Theme.*          design tokens: colours, sizes, fonts, node categories
     Widgets.*        the design's controls (bar slider, dropdown, toggle…)
     Icons.h          Lucide codepoints of the embedded icon font
@@ -104,16 +104,22 @@ The UI follows the Figma file *Tessera* (page **Components**), drawn there at
   linked), and the Default / Selected / Error / Collapsed states.
 - **Inspector**: kind badge, name and description, then collapsible
   *Parameters*, *Advanced* and *Info* sections with type dots and link chips.
-- **Timeline**: FPS, Time / Beat, transport with marker navigation, zoom,
+- **Timeline**: Time / Beat, transport with marker navigation, zoom,
   add cue / hold / loop, timecode; a sidebar of timelines; clips coloured by
   source, dashed effect clips, effect badges, the loop region and markers.
+
+Every panel uses the design's background (`#0d1014`) under a dark header
+bar (`#07090b`) with its tabs; the graph sits in a frame of its own
+(`#07090b`, outlined `#2a2f38`). The Output monitor sits above the Inspector,
+which runs the full height beside the timeline.
+Links fade from the colour of their source type to that of their target, and
+a linked input shows only its name.
 
 The design changed the model in three places: timelines have a `name` (a
 project can hold several), loops have a `timelineUid`, and generator shaders
 can be clip sources (an open decision in the architecture, §9).
-The Output monitor and Data model view are not in the design; they use the
-same tokens. Graph folders, shown in the design's *Graphs* tab, are not
-modelled yet.
+The Output monitor is not in the design; it uses the same tokens. Graph
+folders, shown in the design's *Graphs* tab, are not modelled yet.
 
 ## Using it
 
@@ -121,14 +127,15 @@ modelled yet.
   in the selected folder; right-click for *New shader*), browse node types and
   graphs. Drag any item into a graph or onto the timeline; double-click adds it
   to the open graph (or opens a graph).
-- **Graph editor**: drag between ports to link (the converter shows on the
-  link; click it for its settings), drag from a linked input to re-route it.
+- **Graph editor**: drag between ports to link (click a link to edit its
+  converter in the Inspector), drag from a linked input to re-route it.
   Drag a bar on a node to change it (Shift: fine, Alt: past the range),
   double-click it to type a value; click dropdowns, checkboxes and swatches.
   The header chevron collapses a node, the minus hides its preview.
   Double-click the canvas for quick-add. Right/middle drag pans, the wheel
   zooms, the frame button fits the graph.
-- **Timeline**: pick a timeline in the sidebar (+ adds one). Drop graphs,
+- **Timeline**: play / pause share one button, Stop returns to the start.
+  Pick a timeline in the sidebar (+ adds one). Drop graphs,
   media or generator shaders for content clips; a filter shader on empty space
   makes an effect clip, and on a content clip it adds an Effect. Drag clips,
   resize them by their edges, move markers and loop ends (snaps to 0.25 s, or

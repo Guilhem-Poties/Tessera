@@ -303,6 +303,43 @@ bool SectionHeader(const char* label, int count, bool& open) {
     return open;
 }
 
+bool PanelHeader(const char* const* labels, int count, int& active, bool equalWidth) {
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float w = ImGui::GetContentRegionAvail().x, h = kPanelHeaderHeight;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), color::kHeader);
+    bool changed = false;
+    float x = p.x;
+    for (int i = 0; i < count; ++i) {
+        bool on = i == active;
+        ImFont* font = on ? fonts().semibold : fonts().regular;
+        float tw = font->CalcTextSizeA(size::kFont, FLT_MAX, 0, labels[i]).x;
+        float tabW = equalWidth ? w / (float)count : std::max(75.0f, tw + 24);
+        ImGui::SetCursorScreenPos(ImVec2(x, p.y));
+        ImGui::PushID(i);
+        if (ImGui::InvisibleButton("##tab", ImVec2(tabW, h)) && !on) {
+            active = i;
+            changed = true;
+        }
+        bool hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        if (on) dl->AddRectFilled(ImVec2(x, p.y), ImVec2(x + tabW, p.y + h), color::kPanel);
+        dl->AddText(font, size::kFont, ImVec2(std::round(x + (tabW - tw) * 0.5f), p.y + (h - size::kFont) * 0.5f - 1),
+                    on || hovered ? color::kText : color::kTextDim, labels[i]);
+        x += tabW;
+    }
+    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + h));
+    return changed;
+}
+
+void BeginPanelBody(const char* id, ImVec2 padding, ImGuiWindowFlags flags) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, padding);
+    ImGui::BeginChild(id, ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding, flags);
+    ImGui::PopStyleVar();
+}
+
+void EndPanelBody() { ImGui::EndChild(); }
+
 void TypeDot(ImDrawList* dl, ImVec2 c, ParamType type, bool filled, float r) {
     ImU32 col = paramTypeColor(type);
     if (filled) dl->AddCircleFilled(c, r, col);

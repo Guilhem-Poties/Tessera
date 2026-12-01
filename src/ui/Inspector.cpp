@@ -401,13 +401,17 @@ void inspectMedia(App& app, const Uid& sel) {
 } // namespace
 
 void drawInspector(App& app) {
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(size::kPanelPadding, 0));
-    bool visible = ImGui::Begin("Inspector");
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    bool visible = ImGui::Begin("Inspector", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleVar();
     if (!visible) {
         ImGui::End();
         return;
     }
+    static const char* tabs[] = {"Inspector"};
+    int tab = 0;
+    PanelHeader(tabs, 1, tab, false);
+    BeginPanelBody("##body", ImVec2(size::kPanelPadding, 0));
     Model& m = app.doc.model;
     Uid sel = app.ed.selection;
     switch (m.kindOf(sel)) {
@@ -490,11 +494,12 @@ void drawInspector(App& app) {
         default: {
             Kind k = m.kindOf(sel);
             header(app, {color::kField, icon::kInfo}, m.displayName(sel), toString(k));
-            TextColored(color::kTextDim, "See the Data model panel for its fields.");
+            TextColored(color::kTextDim, "Nothing to edit here.");
             break;
         }
     }
     ImGui::Dummy(ImVec2(0, 12));
+    EndPanelBody();
     ImGui::End();
 }
 
