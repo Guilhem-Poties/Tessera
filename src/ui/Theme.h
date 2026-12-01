@@ -17,6 +17,7 @@ namespace color {
 inline constexpr ImU32 kPanel = IM_COL32(0x0d, 0x10, 0x14, 255);
 inline constexpr ImU32 kHeader = IM_COL32(0x07, 0x09, 0x0b, 255);       // panel tab bars
 inline constexpr ImU32 kNode = IM_COL32(0x16, 0x19, 0x1f, 255);
+inline constexpr ImU32 kCanvas = IM_COL32(0x07, 0x09, 0x0b, 255);       // inside the graph frame
 inline constexpr ImU32 kPreview = IM_COL32(0x1e, 0x21, 0x27, 255);     // checkerboard behind previews
 inline constexpr ImU32 kPreviewChecker = IM_COL32(0x2a, 0x2e, 0x35, 255);
 inline constexpr ImU32 kField = IM_COL32(0x78, 0x78, 0x78, 51);         // #787878 at 20 %
@@ -25,7 +26,7 @@ inline constexpr ImU32 kBorder = IM_COL32(0x2a, 0x2f, 0x38, 255);
 // Text
 inline constexpr ImU32 kText = IM_COL32(0xfb, 0xfc, 0xfc, 255);
 inline constexpr ImU32 kTextDim = IM_COL32(0xfb, 0xfc, 0xfc, 128);
-inline constexpr ImU32 kTextOnLight = IM_COL32(0x16, 0x19, 0x1f, 255);
+inline constexpr ImU32 kTextOnLight = IM_COL32(0x0d, 0x10, 0x14, 255);   // header text on Variable / Converter nodes
 // Accents and states
 inline constexpr ImU32 kAccent = IM_COL32(0x80, 0xa0, 0xcb, 255);       // slider fill, links, toggles
 inline constexpr ImU32 kSelected = IM_COL32(0xff, 0xff, 0xff, 255);
@@ -41,6 +42,7 @@ inline constexpr ImU32 kClipEffect = IM_COL32(0x42, 0x16, 0xde, 255);
 inline constexpr ImU32 kLoop = IM_COL32(0x25, 0xca, 0x77, 255);
 inline constexpr ImU32 kCue = IM_COL32(0x5e, 0xc8, 0xe5, 255);
 inline constexpr ImU32 kHold = IM_COL32(0xfb, 0xfc, 0xfc, 255);
+inline constexpr ImU32 kPlayhead = IM_COL32(0xfb, 0xfc, 0xfc, 255);
 } // namespace color
 
 namespace size {

@@ -21,6 +21,19 @@
 
 namespace tessera::ui {
 
+void addNodeToActiveGraph(App& app, const Uid& asset) {
+    Uid type = ops::nodeTypeForAsset(app.doc.model, asset);
+    if (type.is_nil() || !app.doc.model.graphs.contains(app.ed.activeGraph)) {
+        app.setStatus("Open a graph to add nodes");
+        return;
+    }
+    Uid node = ops::addNode(app.doc, app.ed.activeGraph, type);
+    const GraphView& view = app.ed.graphViews[app.ed.activeGraph];
+    app.ed.nodePositions[node] = {(-view.pan.x + 60) / view.zoom, (-view.pan.y + 60) / view.zoom};
+    app.select(node);
+    app.commit("Add " + app.doc.model.displayName(node));
+}
+
 namespace {
 
 std::string lower(std::string s) {
@@ -30,10 +43,6 @@ std::string lower(std::string s) {
 
 bool matches(const std::string& text, const std::string& filter) {
     return filter.empty() || lower(text).find(lower(filter)) != std::string::npos;
-}
-
-void beginPanel() {
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(size::kPanelPadding, size::kPanelPadding));
 }
 
 // A full-width list row: selected / hover background, then icon and label.
@@ -210,35 +219,12 @@ void assetCard(App& app, const AssetItem& item, float w) {
                     missing || shaderError ? color::kErrorText : color::kText, item.name, w);
 }
 
-} // namespace
 
-void addNodeToActiveGraph(App& app, const Uid& asset) {
-    Uid type = ops::nodeTypeForAsset(app.doc.model, asset);
-    if (type.is_nil() || !app.doc.model.graphs.contains(app.ed.activeGraph)) {
-        app.setStatus("Open a graph to add nodes");
-        return;
-    }
-    Uid node = ops::addNode(app.doc, app.ed.activeGraph, type);
-    const GraphView& view = app.ed.graphViews[app.ed.activeGraph];
-    app.ed.nodePositions[node] = {(-view.pan.x + 60) / view.zoom, (-view.pan.y + 60) / view.zoom};
-    app.select(node);
-    app.commit("Add " + app.doc.model.displayName(node));
-}
 
-void drawProjectTab(App& app) {
-    beginPanel();
-    bool visible = ImGui::Begin("Project");
-    ImGui::PopStyleVar();
-    if (!visible) {
-        ImGui::End();
-        return;
-    }
+void projectContent(App& app) {
     Model& m = app.doc.model;
     const Project* project = m.project();
-    if (!project) {
-        ImGui::End();
-        return;
-    }
+    if (!project) return;
     static std::string search;
     static std::set<Uid> open;
     static bool grid = true;
@@ -329,17 +315,9 @@ void drawProjectTab(App& app) {
     }
     projectContextMenu(app, folder);
     ImGui::EndChild();
-    ImGui::End();
 }
 
-void drawLibraryTab(App& app) {
-    beginPanel();
-    bool visible = ImGui::Begin("Library");
-    ImGui::PopStyleVar();
-    if (!visible) {
-        ImGui::End();
-        return;
-    }
+void libraryContent(App& app) {
     Model& m = app.doc.model;
     static std::string search;
     static std::set<std::string> closed;
@@ -398,17 +376,9 @@ void drawLibraryTab(App& app) {
     ImGui::EndChild();
     ImGui::Dummy(ImVec2(0, 2));
     TextColored(color::kTextDim, (std::string(icon::kGripVertical) + "  Drag a node onto the graph or the timeline").c_str());
-    ImGui::End();
 }
 
-void drawGraphsTab(App& app) {
-    beginPanel();
-    bool visible = ImGui::Begin("Graphs");
-    ImGui::PopStyleVar();
-    if (!visible) {
-        ImGui::End();
-        return;
-    }
+void graphsContent(App& app) {
     Model& m = app.doc.model;
     static std::string search;
     SearchField("##search", "Search graphs", search, ImGui::GetContentRegionAvail().x - size::kIconButton - 6);
@@ -447,6 +417,24 @@ void drawGraphsTab(App& app) {
     if (graphs.empty()) TextColored(color::kTextDim, search.empty() ? "No graphs yet." : "Nothing matches.");
     ImGui::Dummy(ImVec2(0, 8));
     TextColored(color::kTextDim, "Double-click to open, drag onto the timeline.");
+}
+
+} // namespace
+
+void drawProjectPanel(App& app) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    bool visible = ImGui::Begin("Project", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleVar();
+    if (visible) {
+        static int tab = 0;
+        static const char* tabs[] = {"Project", "Library", "Graphs"};
+        PanelHeader(tabs, 3, tab, true);
+        BeginPanelBody("##body");
+        if (tab == 0) projectContent(app);
+        else if (tab == 1) libraryContent(app);
+        else graphsContent(app);
+        EndPanelBody();
+    }
     ImGui::End();
 }
 

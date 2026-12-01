@@ -154,6 +154,45 @@ ImVec2 bezierPoint(ImVec2 a, ImVec2 b, ImVec2 c, ImVec2 d, float t) {
     return ImVec2(a.x * w0 + b.x * w1 + c.x * w2 + d.x * w3, a.y * w0 + b.y * w1 + c.y * w2 + d.y * w3);
 }
 
+ImU32 portColor(ParamType type) { return type == ParamType::Any ? color::kPort : paramTypeColor(type); }
+
+ImU32 lerpColor(ImU32 a, ImU32 b, float t) {
+    ImVec4 x = ImGui::ColorConvertU32ToFloat4(a), y = ImGui::ColorConvertU32ToFloat4(b);
+    return ImGui::ColorConvertFloat4ToU32(ImVec4(x.x + (y.x - x.x) * t, x.y + (y.y - x.y) * t, x.z + (y.z - x.z) * t, x.w + (y.w - x.w) * t));
+}
+
+// Samples the link curve, for drawing the gradient and for hit testing.
+std::vector<ImVec2> curvePoints(ImVec2 a, ImVec2 b, float zoom) {
+    float dx = std::max(50.0f * zoom, std::fabs(b.x - a.x) * 0.5f);
+    ImVec2 c1(a.x + dx, a.y), c2(b.x - dx, b.y);
+    const int segments = 32;
+    std::vector<ImVec2> pts;
+    pts.reserve(segments + 1);
+    for (int i = 0; i <= segments; ++i) pts.push_back(bezierPoint(a, c1, c2, b, (float)i / segments));
+    return pts;
+}
+
+// A link fades from its source type's colour to its target type's colour.
+void gradientPolyline(ImDrawList* dl, const std::vector<ImVec2>& pts, ImU32 from, ImU32 to, float thickness) {
+    for (size_t i = 1; i < pts.size(); ++i) {
+        ImU32 col = lerpColor(from, to, ((float)i - 0.5f) / (float)(pts.size() - 1));
+        dl->AddLine(pts[i - 1], pts[i], col, thickness);
+        if (i + 1 < pts.size()) dl->AddCircleFilled(pts[i], thickness * 0.5f, col);   // smooth joints
+    }
+}
+
+float distanceToPolyline(ImVec2 p, const std::vector<ImVec2>& pts) {
+    float best = 1e9f;
+    for (size_t i = 1; i < pts.size(); ++i) {
+        ImVec2 a = pts[i - 1], b = pts[i];
+        float vx = b.x - a.x, vy = b.y - a.y, len2 = vx * vx + vy * vy;
+        float t = len2 > 0 ? std::clamp(((p.x - a.x) * vx + (p.y - a.y) * vy) / len2, 0.0f, 1.0f) : 0.0f;
+        float dx = a.x + vx * t - p.x, dy = a.y + vy * t - p.y;
+        best = std::min(best, dx * dx + dy * dy);
+    }
+    return std::sqrt(best);
+}
+
 void linkCurve(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 col, float zoom, float thickness) {
     float dx = std::max(50.0f * zoom, std::fabs(b.x - a.x) * 0.5f);
     dl->AddBezierCubic(a, ImVec2(a.x + dx, a.y), ImVec2(b.x - dx, b.y), b, col, thickness);
@@ -280,9 +319,13 @@ void drawCanvas(App& app, const Uid& graphUid) {
     Model& m = app.doc.model;
     ImGuiIO& io = ImGui::GetIO();
     GraphView& gv = app.ed.graphViews[graphUid];
-    ImVec2 origin = ImGui::GetCursorScreenPos();
-    ImVec2 size = ImGui::GetContentRegionAvail();
+    // The graph sits in a frame, inset from the panel.
+    const float inset = 8, frameRounding = 6;
+    ImVec2 outer = ImGui::GetCursorScreenPos(), avail = ImGui::GetContentRegionAvail();
+    ImVec2 origin(outer.x + inset, outer.y + 4);
+    ImVec2 size(avail.x - 2 * inset, avail.y - 4 - inset);
     if (size.x < 50 || size.y < 50) return;
+    ImGui::SetCursorScreenPos(origin);
     View view{origin, &gv};
     const float z = gv.zoom;
 
@@ -309,7 +352,7 @@ void drawCanvas(App& app, const Uid& graphUid) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 end(origin.x + size.x, origin.y + size.y);
     dl->PushClipRect(origin, end, true);
-    dl->AddRectFilled(origin, end, color::kPanel);
+    dl->AddRectFilled(origin, end, color::kCanvas, frameRounding);
     // Dot grid
     float step = 24 * z;
     if (step > 8) {
@@ -361,35 +404,26 @@ void drawCanvas(App& app, const Uid& graphUid) {
         return ImVec2(-1e6f, -1e6f);
     };
 
-    // ── Links, behind the nodes ──
-    struct LabelHit {
+    // ── Links, behind the nodes: a gradient between the two port types ──
+    struct LinkHit {
         Uid link;
-        ImVec2 min, max;
+        std::vector<ImVec2> pts;
     };
-    std::vector<LabelHit> labels;
+    std::vector<LinkHit> linkHits;
     for (const Link& l : m.links) {
         if (l.graphUid != graphUid) continue;
-        ImVec2 a = portPosOf(l.sourceParam), b = portPosOf(l.targetParam);
         const Parameter* src = m.params.find(l.sourceParam);
-        ImU32 col = src ? paramTypeColor(src->paramType()) : color::kPort;
-        bool selected = app.ed.selection == l.uid;
-        linkCurve(dl, a, b, selected ? color::kSelected : col, z, std::max(1.5f, (selected ? 3.0f : 2.0f) * z));
-        float dx = std::max(50.0f * z, std::fabs(b.x - a.x) * 0.5f);
-        ImVec2 mid = bezierPoint(a, ImVec2(a.x + dx, a.y), ImVec2(b.x - dx, b.y), b, 0.5f);
-        const Converter* conv = m.converters.find(l.converterUid);
-        if (drawText) {
-            std::string label = std::string(icon::kArrowRightLeft) + " " + (conv ? conv->label : "?");
-            float px = size::kFontSmall * z;
-            float w = textWidth(fonts().regular, px, label) + 12 * z, h = px + 8 * z;
-            ImVec2 mn(mid.x - w * 0.5f, mid.y - h * 0.5f), mx(mid.x + w * 0.5f, mid.y + h * 0.5f);
-            dl->AddRectFilled(mn, mx, color::kNode, h * 0.5f);
-            dl->AddRect(mn, mx, selected ? color::kSelected : withAlpha(col, 0.7f), h * 0.5f, 0, 1.0f);
-            text(fonts().regular, px, ImVec2(mn.x + 6 * z, mn.y + 3 * z), color::kText, label);
-            labels.push_back({l.uid, mn, mx});
-        } else {
-            dl->AddCircleFilled(mid, 4, col);
-            labels.push_back({l.uid, ImVec2(mid.x - 5, mid.y - 5), ImVec2(mid.x + 5, mid.y + 5)});
+        const Parameter* dst = m.params.find(l.targetParam);
+        ImU32 from = src ? portColor(src->paramType()) : color::kPort;
+        ImU32 to = dst ? portColor(dst->paramType()) : color::kPort;
+        std::vector<ImVec2> pts = curvePoints(portPosOf(l.sourceParam), portPosOf(l.targetParam), z);
+        float thickness = std::max(1.5f, 2.0f * z);
+        if (app.ed.selection == l.uid) {
+            dl->AddPolyline(pts.data(), (int)pts.size(), withAlpha(color::kSelected, 0.35f), 0, thickness + 4);
+            thickness += 1;
         }
+        gradientPolyline(dl, pts, from, to, thickness);
+        linkHits.push_back({l.uid, std::move(pts)});
     }
 
     // ── Nodes ──
@@ -452,11 +486,14 @@ void drawCanvas(App& app, const Uid& graphUid) {
             if (d.output) {
                 float tw = textWidth(fonts().regular, fs, d.name);
                 text(fonts().regular, fs, ImVec2(mx.x - 14 * z - tw, ty), color::kText, d.name);
+            } else if (linked) {
+                // A linked input takes its value from the link: only its name shows.
+                text(fonts().regular, fs, ImVec2(mn.x + 14 * z, ty), color::kText, d.name, (kNodeWidth - 28) * z);
             } else if (d.type == ParamType::Float) {
                 float v = rowFloat(app, row, *p);
                 float t = d.max > d.min ? std::clamp((v - d.min) / (d.max - d.min), 0.0f, 1.0f) : 0;
                 dl->AddRectFilled(w0, w1, color::kField, r);
-                if (t > 0) dl->AddRectFilled(w0, ImVec2(w0.x + (w1.x - w0.x) * t, w1.y), linked ? withAlpha(color::kAccent, 0.55f) : color::kAccent, r,
+                if (t > 0) dl->AddRectFilled(w0, ImVec2(w0.x + (w1.x - w0.x) * t, w1.y), color::kAccent, r,
                                              t > 0.999f ? ImDrawFlags_RoundCornersAll : ImDrawFlags_RoundCornersLeft);
                 char buf[32];
                 std::snprintf(buf, sizeof buf, "%.2f", v);
@@ -467,7 +504,7 @@ void drawCanvas(App& app, const Uid& graphUid) {
                 dl->AddRectFilled(w0, w1, color::kField, r);
                 std::string value = moduleFor(d.type).describe(p->value, d);
                 if (const LiveValue* lv = app.rt.liveValue(row.param)) value = describeLive(*lv, &d);
-                text(fonts().regular, fs, ImVec2(w0.x + 8 * z, ty), linked ? color::kTextDim : color::kText, value, (w1.x - w0.x) - 30 * z);
+                text(fonts().regular, fs, ImVec2(w0.x + 8 * z, ty), color::kText, value, (w1.x - w0.x) - 30 * z);
                 text(fonts().regular, fs, ImVec2(w1.x - 18 * z, ty), color::kText, icon::kChevronDown);
             } else {
                 text(fonts().regular, fs, ImVec2(mn.x + 14 * z, ty), color::kText, d.name, kNodeWidth * 0.5f * z);
@@ -478,10 +515,10 @@ void drawCanvas(App& app, const Uid& graphUid) {
                     float s = 14 * z;
                     ImVec2 c0(right - s, rowMin.y + (kRow * z - s) * 0.5f), c1(right, c0.y + s);
                     if (b) {
-                        dl->AddRectFilled(c0, c1, linked ? color::kTextDim : color::kText, 3 * z);
+                        dl->AddRectFilled(c0, c1, color::kText, 3 * z);
                         text(fonts().regular, 11 * z, ImVec2(c0.x + 1.5f * z, c0.y + 0.5f * z), color::kNode, icon::kCheck);
                     } else {
-                        dl->AddRect(c0, c1, linked ? color::kTextDim : color::kText, 3 * z, 0, 1.5f * z);
+                        dl->AddRect(c0, c1, color::kText, 3 * z, 0, 1.5f * z);
                     }
                 } else if (d.type == ParamType::Color) {
                     Color c = valueAsColor(p->value);
@@ -505,17 +542,11 @@ void drawCanvas(App& app, const Uid& graphUid) {
                     std::string s = moduleFor(d.type).describe(p->value, d);
                     float tw = textWidth(fonts().regular, fs, s);
                     text(fonts().regular, fs, ImVec2(right - tw, ty), color::kTextDim, s);
-                } else if (linked) {
-                    if (const LiveValue* lv = app.rt.liveValue(row.param)) {
-                        std::string s = describeLive(*lv, &d);
-                        float tw = textWidth(fonts().regular, fs, s);
-                        text(fonts().regular, fs, ImVec2(right - tw, ty), color::kTextDim, s);
-                    }
                 }
             }
             if (hasPort(d)) {
                 ImVec2 pp = view.toScreen(portPos(L, row));
-                ImU32 pc = d.type == ParamType::Any ? color::kPort : paramTypeColor(d.type);
+                ImU32 pc = portColor(d.type);
                 float pr = kPortRadius * z;
                 dl->AddCircleFilled(pp, pr, linked ? pc : color::kNode);
                 dl->AddCircle(pp, pr - 0.75f * z, pc, 0, 1.5f * z);
@@ -552,8 +583,8 @@ void drawCanvas(App& app, const Uid& graphUid) {
                 }
         } else {
             bool hit = false;
-            for (const LabelHit& lh : labels)
-                if (inRect(lh.min, lh.max)) {
+            for (const LinkHit& lh : linkHits)
+                if (distanceToPolyline(mouse, lh.pts) < std::max(5.0f, 4.0f * z)) {
                     app.select(lh.link);
                     hit = true;
                     break;
@@ -713,6 +744,7 @@ void drawCanvas(App& app, const Uid& graphUid) {
         dl->AddText(ImVec2(origin.x + (size.x - ts.x) * 0.5f, end.y - ts.y - 16), color::kTextDim, hint);
     }
     dl->PopClipRect();
+    dl->AddRect(origin, end, color::kBorder, frameRounding, 0, 1.0f);
 
     // Zoom and fit, top right of the canvas.
     char zoomText[16];
@@ -757,6 +789,10 @@ void drawGraphEditor(App& app) {
     }
 
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12, 6));
+    {   // the graph tabs sit on the same dark bar as the other panel headers
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + ImGui::GetContentRegionAvail().x, p.y + ImGui::GetFrameHeight()), color::kHeader);
+    }
     if (ImGui::BeginTabBar("graphs", ImGuiTabBarFlags_Reorderable | ImGuiTabBarFlags_AutoSelectNewTabs)) {
         std::vector<Uid> open = app.ed.openGraphs;
         for (const Uid& g : open) {
@@ -765,7 +801,11 @@ void drawGraphEditor(App& app) {
             bool keep = true;
             ImGuiTabItemFlags flags = app.ed.focusGraph == g ? ImGuiTabItemFlags_SetSelected : 0;
             std::string label = std::string(icon::kWorkflow) + "  " + graph->name + "###" + toString(g);
-            if (ImGui::BeginTabItem(label.c_str(), &keep, flags)) {
+            bool isActive = app.ed.activeGraph == g;
+            if (!isActive) ImGui::PushStyleColor(ImGuiCol_Text, color::kTextDim);
+            bool tabOpen = ImGui::BeginTabItem(label.c_str(), &keep, flags);
+            if (!isActive) ImGui::PopStyleColor();
+            if (tabOpen) {
                 ImGui::PopStyleVar();
                 app.ed.activeGraph = g;
                 if (!app.ed.graphViews.count(g)) g_fitGraph = g;   // first time shown

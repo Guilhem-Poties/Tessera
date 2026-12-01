@@ -66,5 +66,6 @@ inline constexpr const char* kArrowUp = "\xee\x81\x8a";   // arrow-up
 inline constexpr const char* kArrowDown = "\xee\x81\x82";   // arrow-down
 inline constexpr const char* kChevronUp = "\xee\x81\xb0";   // chevron-up
 inline constexpr const char* kScan = "\xee\x89\x97";   // scan
+inline constexpr const char* kSquare = "\xee\x85\xa7";   // square
 
 } // namespace tessera::icon

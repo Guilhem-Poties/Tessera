@@ -13,10 +13,17 @@
 namespace tessera::ui {
 
 void drawOutputMonitor(App& app) {
-    if (!ImGui::Begin("Output")) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    bool visible = ImGui::Begin("Output", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleVar();
+    if (!visible) {
         ImGui::End();
         return;
     }
+    static const char* tabs[] = {"Output"};
+    int tab = 0;
+    PanelHeader(tabs, 1, tab, false);
+    BeginPanelBody("##body", ImVec2(size::kPanelPadding, size::kPanelPadding), ImGuiWindowFlags_NoScrollbar);
     static const int sizes[][2] = {{640, 360}, {1280, 720}, {1920, 1080}};
     std::vector<std::string> names;
     int current = 0;
@@ -26,9 +33,6 @@ void drawOutputMonitor(App& app) {
         names.push_back(label);
         if (sizes[i][0] == app.ed.outputWidth) current = i;
     }
-    ImGui::AlignTextToFramePadding();
-    TextSemibold((std::string(icon::kMonitor) + "  Output").c_str());
-    ImGui::SameLine(0, 12);
     if (Dropdown("##res", current, names, 120) & kCommit) {
         app.ed.outputWidth = sizes[current][0];
         app.ed.outputHeight = sizes[current][1];
@@ -53,6 +57,7 @@ void drawOutputMonitor(App& app) {
                             IM_COL32_WHITE, size::kRadius);
         dl->AddRect(p, ImVec2(p.x + size.x, p.y + size.y), color::kBorder, size::kRadius);
     }
+    EndPanelBody();
     ImGui::End();
 }
 

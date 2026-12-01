@@ -149,30 +149,39 @@ void topBar(App& app, ImVec2 origin, float width) {
         int markerDir;
         const char* tip;
     };
+    // Transport, centred on the panel. Play and pause share one switch; Stop
+    // pauses and returns to the start.
+    bool playing = ed.playState != PlayState::Paused;
+    enum Action { Start, PrevMarker, StepBack, Stop, PlayPause, StepForward, NextMarker, End };
     const Button buttons[] = {
-        {"##start", icon::kSkipBack, 0, "Go to start"},     {"##prevm", nullptr, -1, "Previous marker"},
-        {"##stepb", icon::kStepBack, 0, "Step back"},       {"##pause", icon::kPause, 0, "Pause"},
-        {"##play", icon::kPlay, 0, "Play (Space)"},         {"##stepf", icon::kStepForward, 0, "Step forward"},
-        {"##nextm", nullptr, 1, "Next marker"},             {"##end", icon::kSkipForward, 0, "Go to end"},
+        {"##start", icon::kSkipBack, 0, "Go to start"},
+        {"##prevm", nullptr, -1, "Previous marker"},
+        {"##stepb", icon::kStepBack, 0, "Step back"},
+        {"##stop", icon::kSquare, 0, "Stop"},
+        {"##play", playing ? icon::kPause : icon::kPlay, 0, playing ? "Pause (Space)" : "Play (Space)"},
+        {"##stepf", icon::kStepForward, 0, "Step forward"},
+        {"##nextm", nullptr, 1, "Next marker"},
+        {"##end", icon::kSkipForward, 0, "Go to end"},
     };
     float bs = size::kIconButton, gap = 2;
     float tw = 8 * bs + 7 * gap;
-    float bx = origin.x + kSidebar + (width - kSidebar - tw) * 0.5f;
-    bx = std::max(bx, x + (ed.beatMode ? 100 : 16));
+    float bx = std::max(origin.x + (width - tw) * 0.5f, x + (ed.beatMode ? 100 : 16));
     float end = std::max(doc.model.timelineEnd(ed.activeTimeline), 1.0f);
-    for (const Button& b : buttons) {
+    for (int i = 0; i < 8; ++i) {
+        const Button& b = buttons[i];
         ImGui::SetCursorScreenPos(ImVec2(bx, cy - bs * 0.5f));
-        bool active = (b.icon == icon::kPlay && ed.playState != PlayState::Paused) || (b.icon == icon::kPause && ed.playState == PlayState::Paused);
-        bool clicked = b.icon ? IconButton(b.id, b.icon, active, b.tip) : IconButton(b.id, " ", false, b.tip);
+        bool clicked = b.icon ? IconButton(b.id, b.icon, i == PlayPause && playing, b.tip) : IconButton(b.id, " ", false, b.tip);
         if (!b.icon) markerNavIcon(dl, ImVec2(bx + bs * 0.5f, cy), b.markerDir, color::kText);
         if (clicked) {
-            if (b.icon == icon::kSkipBack) app.playback.seek(ed, 0);
-            else if (b.icon == icon::kSkipForward) app.playback.seek(ed, end);
-            else if (b.icon == icon::kStepBack) app.playback.step(ed, -1);
-            else if (b.icon == icon::kStepForward) app.playback.step(ed, 1);
-            else if (b.icon == icon::kPause) app.playback.pause(ed);
-            else if (b.icon == icon::kPlay) app.playback.play(ed);
-            else app.playback.jumpToMarker(doc, ed, b.markerDir);
+            switch (i) {
+                case Start: app.playback.seek(ed, 0); break;
+                case End: app.playback.seek(ed, end); break;
+                case StepBack: app.playback.step(ed, -1); break;
+                case StepForward: app.playback.step(ed, 1); break;
+                case Stop: app.playback.pause(ed); app.playback.seek(ed, 0); break;
+                case PlayPause: if (playing) app.playback.pause(ed); else app.playback.play(ed); break;
+                default: app.playback.jumpToMarker(doc, ed, b.markerDir); break;
+            }
         }
         bx += bs + gap;
     }
@@ -359,18 +368,19 @@ void drawTimeline(App& app) {
     }
     float minor = major / minorCount;
     float t0 = std::floor(ed.timelineScroll / major) * major;
-    for (float t = t0; timeToX(t) < a1.x; t += minor) {
+    for (int i = 0; timeToX(t0 + minor * (float)i) < a1.x; ++i) {
+        float t = t0 + minor * (float)i;
         float x = timeToX(t);
         if (x < a0.x) continue;
-        bool isMajor = std::fabs(std::fmod(t + major * 0.5f, major) - major * 0.5f) < minor * 0.25f;
-        float h = isMajor ? 8 : 3;
-        dl->AddRectFilled(ImVec2(x, rulerBottom - h), ImVec2(x + 1, rulerBottom), withAlpha(color::kText, isMajor ? 0.8f : 0.5f));
+        int step = i % (int)minorCount;
+        bool isMajor = step == 0, isHalf = (int)minorCount % 2 == 0 && step == (int)minorCount / 2;
+        float h = isMajor ? 8 : isHalf ? 5 : 3;   // 24 / 15 / 9 in the design
+        dl->AddRectFilled(ImVec2(x, rulerBottom - h), ImVec2(x + 1, rulerBottom), color::kText);
         if (isMajor) {
             std::string label = ed.beatMode ? std::to_string((int)std::lround(t / (beatLength(ed) * 4)) + 1) : formatTime(t, false);
             dl->AddText(fonts().regular, size::kFontSmall, ImVec2(x + 3, a0.y + 4), color::kText, label.c_str());
         }
     }
-    dl->AddLine(ImVec2(a0.x, rulerBottom), ImVec2(a1.x, rulerBottom), color::kBorder);
 
     // ── Clips ──
     struct ClipRect {
@@ -451,10 +461,10 @@ void drawTimeline(App& app) {
     // Playhead
     float px = timeToX(ed.playhead);
     if (px >= a0.x) {
-        dl->AddRectFilled(ImVec2(px - 0.5f, a0.y + 14), ImVec2(px + 0.5f, a1.y), color::kSelected);
+        dl->AddRectFilled(ImVec2(px - 0.5f, a0.y + 14), ImVec2(px + 0.5f, a1.y), color::kPlayhead);
         ImVec2 h0(px - 5, rulerBottom - 14);
-        dl->AddRectFilled(h0, ImVec2(px + 5, rulerBottom - 6), color::kSelected, 2, ImDrawFlags_RoundCornersTop);
-        dl->AddTriangleFilled(ImVec2(px - 5, rulerBottom - 6), ImVec2(px + 5, rulerBottom - 6), ImVec2(px, rulerBottom - 1), color::kSelected);
+        dl->AddRectFilled(h0, ImVec2(px + 5, rulerBottom - 6), color::kPlayhead, 2, ImDrawFlags_RoundCornersTop);
+        dl->AddTriangleFilled(ImVec2(px - 5, rulerBottom - 6), ImVec2(px + 5, rulerBottom - 6), ImVec2(px, rulerBottom - 1), color::kPlayhead);
     }
 
     // ── Interaction ──

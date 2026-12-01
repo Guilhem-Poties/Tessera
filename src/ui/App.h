@@ -58,18 +58,14 @@ private:
     void updateTitle();
 
     GLFWwindow* window_ = nullptr;
-    bool focusProjectTab_ = true;
     std::string lastTitle_;
 };
 
 namespace ui {
-// Panels. The project panel's three tabs are three windows docked together.
-void drawProjectTab(App& app);
-void drawLibraryTab(App& app);
-void drawGraphsTab(App& app);
+// Panels. The project panel holds the Project, Library and Graphs tabs.
+void drawProjectPanel(App& app);
 void drawGraphEditor(App& app);
 void drawInspector(App& app);
-void drawDataModelView(App& app);
 void drawOutputMonitor(App& app);
 void drawTimeline(App& app);
 
