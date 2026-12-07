@@ -5,6 +5,7 @@
 //   Graphs:  the project's graphs.
 
 #include "editor/ProjectIO.h"
+#include "model/Builtins.h"
 #include "model/Declarations.h"
 #include "model/Operations.h"
 #include "ui/App.h"
@@ -354,7 +355,7 @@ void libraryContent(App& app) {
         const char* groupIcon = nullptr;
         for (const NodeType& t : m.nodeTypes) {
             const Category& cat = categoryOf(t.category);
-            if (std::string(cat.group) != group || !matches(t.label, search)) continue;
+            if (std::string(cat.group) != group || !matches(t.label, search) || isOutputNodeType(t)) continue;
             // User media lives in the Project tab.
             if (t.kind == "media") {
                 const Media* md = m.media.find(t.backingUid);

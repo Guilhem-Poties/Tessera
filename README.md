@@ -101,7 +101,9 @@ The UI follows the Figma file *Tessera* (page **Components**), drawn there at
 - **Nodes**: category colours (Media, Generators, Effects, Variables,
   Converters, Other), live preview, outputs then inputs with inline bar
   sliders, dropdowns, checkboxes and swatches, type-coloured ports (filled when
-  linked), and the Default / Selected / Error / Collapsed states.
+  linked), and the Default / Selected / Error / Collapsed states. The Output
+  node has no preview and isn't in the node lists (every graph has one);
+  instead the graph's frame fills the editor's background, dimmed.
 - **Inspector**: kind badge, name and description, then collapsible
   *Parameters*, *Advanced* and *Info* sections with type dots and link chips.
 - **Timeline**: Time / Beat, transport with marker navigation, zoom,

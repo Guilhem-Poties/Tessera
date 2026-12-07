@@ -33,6 +33,9 @@ std::vector<ParamDecl> converterSettings(ParamType toType);
 // Inputs and outputs of the built-in node types.
 std::vector<ParamDecl> builtinNodeDecls(const std::string& label);
 inline constexpr const char* kBuiltinNodeLabels[] = {"LFO", "Value", "Color", "Output"};
+// Every graph has exactly one Output node, made with the graph: it is not
+// offered in the node lists.
+inline bool isOutputNodeType(const NodeType& t) { return t.kind == "builtin" && t.label == "Output"; }
 
 // Adds every built-in row (shaders, media, converters, node types) that is
 // missing, with deterministic uids. Safe to call on a loaded project.

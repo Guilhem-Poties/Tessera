@@ -7,6 +7,7 @@
 //
 // Drawn with ImDrawList so that everything scales with the zoom.
 
+#include "model/Builtins.h"
 #include "model/Declarations.h"
 #include "model/Operations.h"
 #include "ui/App.h"
@@ -105,7 +106,7 @@ std::vector<NodeLayout> layoutGraph(App& app, const Uid& graph) {
         L.collapsed = app.ed.collapsedNodes.count(n.uid) != 0;
         std::vector<ParamDecl> decls = nodeTypeDecls(app.doc, n.typeUid);
         for (const ParamDecl& d : decls)
-            if (d.type == ParamType::Texture && (d.output || L.label == "Output")) L.hasPreview = true;
+            if (d.type == ParamType::Texture && d.output) L.hasPreview = true;
         if (type && type->kind == "shader" && !app.rt.shaderError(app.doc, type->backingUid).empty())
             L.error = "Shader failed to compile";
         if (type && type->kind == "media") {
@@ -244,7 +245,7 @@ void quickAddPopup(App& app, const Uid& graph) {
         bool headerShown = false;
         for (const NodeType& t : app.doc.model.nodeTypes) {
             const Category& cat = categoryOf(t.category);
-            if (std::string(cat.group) != group) continue;
+            if (std::string(cat.group) != group || isOutputNodeType(t)) continue;
             if (!filter.empty() && lower(t.label).find(lower(filter)) == std::string::npos &&
                 lower(cat.group).find(lower(filter)) == std::string::npos)
                 continue;
@@ -315,6 +316,20 @@ void nodeRowPopups(App& app) {
     }
 }
 
+// The texture reaching the graph's Output node, if any.
+TexRef graphFrame(App& app, const Uid& graphUid) {
+    const Model& m = app.doc.model;
+    for (const Node& n : m.nodes) {
+        if (n.graphUid != graphUid) continue;
+        const NodeType* t = m.nodeTypes.find(n.typeUid);
+        if (!t || !isOutputNodeType(*t)) continue;
+        if (const Parameter* p = m.findParam(n.uid, "image"))
+            if (const LiveValue* v = app.rt.liveValue(p->uid))
+                if (auto tex = std::get_if<TexRef>(v)) return *tex;
+    }
+    return {};
+}
+
 void drawCanvas(App& app, const Uid& graphUid) {
     Model& m = app.doc.model;
     ImGuiIO& io = ImGui::GetIO();
@@ -353,6 +368,23 @@ void drawCanvas(App& app, const Uid& graphUid) {
     ImVec2 end(origin.x + size.x, origin.y + size.y);
     dl->PushClipRect(origin, end, true);
     dl->AddRectFilled(origin, end, color::kCanvas, frameRounding);
+    // The graph's frame (what reaches its Output node) fills the background,
+    // cropped to the canvas's shape and dimmed so the nodes stay readable.
+    if (TexRef frame = graphFrame(app, graphUid); frame.tex) {
+        ImVec2 uv0(0, 1), uv1(1, 0);   // GL textures are bottom-up
+        if (frame.w > 0 && frame.h > 0) {
+            float canvasAspect = size.x / size.y, frameAspect = (float)frame.w / (float)frame.h;
+            if (frameAspect > canvasAspect) {
+                float crop = (1 - canvasAspect / frameAspect) * 0.5f;
+                uv0.x = crop, uv1.x = 1 - crop;
+            } else {
+                float crop = (1 - frameAspect / canvasAspect) * 0.5f;
+                uv0.y = 1 - crop, uv1.y = crop;
+            }
+        }
+        dl->AddImageRounded((ImTextureID)(intptr_t)frame.tex, origin, end, uv0, uv1, IM_COL32_WHITE, frameRounding);
+        dl->AddRectFilled(origin, end, IM_COL32(0, 0, 0, 110), frameRounding);
+    }
     // Dot grid
     float step = 24 * z;
     if (step > 8) {
@@ -467,7 +499,7 @@ void drawCanvas(App& app, const Uid& graphUid) {
             DrawChecker(dl, pmn, pmx, 30 * z, r);
             TexRef tex;
             for (const Row& row : L.rows)
-                if (row.decl.type == ParamType::Texture && (row.decl.output || L.label == "Output"))
+                if (row.decl.type == ParamType::Texture && row.decl.output)
                     if (const LiveValue* v = app.rt.liveValue(row.param))
                         if (auto t = std::get_if<TexRef>(v)) tex = *t;
             if (tex.tex) dl->AddImageRounded((ImTextureID)(intptr_t)tex.tex, pmn, pmx, ImVec2(0, 1), ImVec2(1, 0), IM_COL32_WHITE, r);
