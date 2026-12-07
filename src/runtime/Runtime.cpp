@@ -121,6 +121,8 @@ void Runtime::shutdown() {
     for (auto& [k, p] : programs_)
         if (p.id) glDeleteProgram(p.id);
     for (auto& [k, m] : media_) glDeleteTextures(1, &m.tex);
+    for (auto& [k, plan] : plans_) releasePlan(plan);
+    plans_.clear();
     for (GLuint p : {fitProg_, compositeProg_, convTexProg_, downsampleProg_}) glDeleteProgram(p);
     fbos_.clear();
     programs_.clear();
@@ -134,6 +136,7 @@ void Runtime::beginFrame() {
     if (!deadTextures_.empty()) glDeleteTextures((GLsizei)deadTextures_.size(), deadTextures_.data());
     deadTextures_.clear();
     passes = 0;
+    fusedNodes = 0;
 }
 
 void Runtime::collect(const Document& doc) {
@@ -170,6 +173,14 @@ void Runtime::collect(const Document& doc) {
             ++it;
         }
     }
+    for (auto it = plans_.begin(); it != plans_.end();) {
+        if (!m.graphs.contains(it->first)) {
+            releasePlan(it->second);
+            it = plans_.erase(it);
+        } else {
+            ++it;
+        }
+    }
     for (auto it = live.begin(); it != live.end();)
         it = m.params.contains(it->first) ? std::next(it) : live.erase(it);
 }
@@ -200,6 +211,46 @@ std::string Runtime::shaderError(const Document& doc, const Uid& shaderUid) {
     return p ? p->error : "Shader source not found";
 }
 
+void Runtime::setInput(Program& prog, const std::string& uniform, const ParamDecl& d, const LiveValue& v, int& unit) {
+    GLint l = prog.loc(uniform);
+    switch (d.type) {
+        case ParamType::Float: glUniform1f(l, toNumber(v)); break;
+        case ParamType::Choice: {
+            auto i = std::get_if<int>(&v);
+            glUniform1i(l, i ? *i : (int)toNumber(v));
+            break;
+        }
+        case ParamType::Bool: glUniform1i(l, toNumber(v) > 0.5f); break;
+        case ParamType::Color: {
+            Color c = toColor(v);
+            glUniform3f(l, c.r, c.g, c.b);
+            break;
+        }
+        case ParamType::ColorList: {
+            float arr[12] = {};
+            int n = 0;
+            if (auto list = std::get_if<ColorList>(&v))
+                for (const Color& c : *list) {
+                    if (n == 4) break;
+                    arr[n * 3] = c.r; arr[n * 3 + 1] = c.g; arr[n * 3 + 2] = c.b;
+                    ++n;
+                }
+            glUniform3fv(l, 4, arr);
+            glUniform1i(prog.loc(uniform + "_count"), n);
+            break;
+        }
+        case ParamType::Texture: {
+            auto t = std::get_if<TexRef>(&v);
+            glActiveTexture(GL_TEXTURE0 + unit);
+            glBindTexture(GL_TEXTURE_2D, t && t->tex ? t->tex : gl::blackTexture());
+            glUniform1i(l, unit);
+            ++unit;
+            break;
+        }
+        default: break;
+    }
+}
+
 bool Runtime::runShader(const Document& doc, const Uid& shaderUid, gl::Fbo& target, float time, const InputFn& input) {
     Program* prog = program(doc, shaderUid);
     const ShaderInfo* info = shaderInfo(doc, shaderUid);
@@ -213,46 +264,7 @@ bool Runtime::runShader(const Document& doc, const Uid& shaderUid, gl::Fbo& targ
     glUniform1f(prog->loc("TIME"), time);
     glUniform2f(prog->loc("RES"), (float)target.w, (float)target.h);
     int unit = 0;
-    for (const ParamDecl& d : info->inputs) {
-        LiveValue v = input(d);
-        GLint l = prog->loc(d.name);
-        switch (d.type) {
-            case ParamType::Float: glUniform1f(l, toNumber(v)); break;
-            case ParamType::Choice: {
-                auto i = std::get_if<int>(&v);
-                glUniform1i(l, i ? *i : (int)toNumber(v));
-                break;
-            }
-            case ParamType::Bool: glUniform1i(l, toNumber(v) > 0.5f); break;
-            case ParamType::Color: {
-                Color c = toColor(v);
-                glUniform3f(l, c.r, c.g, c.b);
-                break;
-            }
-            case ParamType::ColorList: {
-                float arr[12] = {};
-                int n = 0;
-                if (auto list = std::get_if<ColorList>(&v))
-                    for (const Color& c : *list) {
-                        if (n == 4) break;
-                        arr[n * 3] = c.r; arr[n * 3 + 1] = c.g; arr[n * 3 + 2] = c.b;
-                        ++n;
-                    }
-                glUniform3fv(l, 4, arr);
-                glUniform1i(prog->loc(d.name + "_count"), n);
-                break;
-            }
-            case ParamType::Texture: {
-                auto t = std::get_if<TexRef>(&v);
-                glActiveTexture(GL_TEXTURE0 + unit);
-                glBindTexture(GL_TEXTURE_2D, t && t->tex ? t->tex : gl::blackTexture());
-                glUniform1i(l, unit);
-                ++unit;
-                break;
-            }
-            default: break;
-        }
-    }
+    for (const ParamDecl& d : info->inputs) setInput(*prog, d.name, d, input(d), unit);
     gl::drawFullscreen();
     glActiveTexture(GL_TEXTURE0);
     ++passes;
