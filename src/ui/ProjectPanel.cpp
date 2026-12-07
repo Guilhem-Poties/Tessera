@@ -98,19 +98,45 @@ void importFile(App& app, const Uid& folder) {
                         });
 }
 
-void projectContextMenu(App& app, const Uid& folder) {
+// Opens every folder above `folder` in the tree, so it shows.
+void reveal(const Model& m, const Uid& folder, std::set<Uid>& open) {
+    if (const Folder* f = m.folders.find(folder))
+        for (f = m.folders.find(f->parentUid); f; f = m.folders.find(f->parentUid)) open.insert(f->uid);
+}
+
+void importFolderDialog(App& app, const Uid& folder, std::set<Uid>& open) {
+    app.fileDialog.open("Import folder", FileDialog::Mode::ChooseFolder, {},
+                        [&app, &open, folder](const std::string& path) {
+                            std::string error;
+                            int count = 0;
+                            Uid f = importFolder(app.doc, folder, path, error, &count);
+                            if (f.is_nil()) return app.setStatus(error);
+                            reveal(app.doc.model, f, open);
+                            open.insert(f);
+                            app.ed.selectedFolder = f;
+                            app.select(f);
+                            app.commit("Import folder " + app.doc.model.folders.find(f)->label);
+                            if (!error.empty()) app.setStatus(error);
+                        });
+}
+
+void newFolder(App& app, const Uid& folder, std::set<Uid>& open) {
+    Uid f = ops::newFolder(app.doc, folder, "folder");
+    reveal(app.doc.model, f, open);
+    app.ed.selectedFolder = f;
+    app.select(f);
+    app.commit("New folder");
+}
+
+void projectContextMenu(App& app, const Uid& folder, std::set<Uid>& open) {
     if (ImGui::BeginPopupContextWindow("##project", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
         if (ImGui::MenuItem("Import file...")) importFile(app, folder);
+        if (ImGui::MenuItem("Import folder...")) importFolderDialog(app, folder, open);
         if (ImGui::MenuItem("New shader")) {
             app.select(ops::newShader(app.doc, folder));
             app.commit("New shader");
         }
-        if (ImGui::MenuItem("New folder")) {
-            Uid f = ops::newFolder(app.doc, folder, "folder");
-            app.ed.selectedFolder = f;
-            app.select(f);
-            app.commit("New folder");
-        }
+        if (ImGui::MenuItem("New folder")) newFolder(app, folder, open);
         ImGui::EndPopup();
     }
 }
@@ -231,19 +257,16 @@ void projectContent(App& app) {
     Uid folder = m.folders.contains(app.ed.selectedFolder) ? app.ed.selectedFolder : project->rootFolderUid;
     open.insert(project->rootFolderUid);
 
-    // Toolbar: search, import a file, new folder.
+    // Toolbar: search, import a file, import a folder, new folder.
     float bw = size::kIconButton;
-    SearchField("##search", "Search assets", search, ImGui::GetContentRegionAvail().x - 2 * (bw + 6));
+    SearchField("##search", "Search assets", search, ImGui::GetContentRegionAvail().x - 3 * (bw + 6));
     ImGui::SameLine(0, 6);
     if (IconButton("##import", icon::kFileInput, false, "Import a media file or a shader")) importFile(app, folder);
     ImGui::SameLine(0, 6);
-    if (IconButton("##newfolder", icon::kFolderInput, false, "New folder")) {
-        Uid f = ops::newFolder(app.doc, folder, "folder");
-        app.ed.selectedFolder = f;
-        open.insert(folder);
-        app.select(f);
-        app.commit("New folder");
-    }
+    if (IconButton("##importfolder", icon::kFolderInput, false, "Import a folder of media and shaders"))
+        importFolderDialog(app, folder, open);
+    ImGui::SameLine(0, 6);
+    if (IconButton("##newfolder", icon::kFolderPlus, false, "New folder")) newFolder(app, folder, open);
     ImGui::Dummy(ImVec2(0, 4));
 
     // Folder tree
@@ -313,7 +336,7 @@ void projectContent(App& app) {
             if (dbl) addNodeToActiveGraph(app, item.uid);
         }
     }
-    projectContextMenu(app, folder);
+    projectContextMenu(app, folder, open);
     ImGui::EndChild();
 }
 

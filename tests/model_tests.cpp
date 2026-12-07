@@ -217,6 +217,49 @@ static void testSaveLoad() {
     std::filesystem::remove_all(dir);
 }
 
+static void testImportFolder() {
+    EditorState ed;
+    Document d = makeDemoProject(ed);
+    Uid root = d.model.project()->rootFolderUid;
+    auto dir = std::filesystem::temp_directory_path() / ("tessera-import-" + shortUid(newUid()));
+    std::filesystem::create_directories(dir / "fx" / ".hidden");
+    std::filesystem::create_directories(dir / "empty");
+    auto write = [](const std::filesystem::path& p, const std::string& text) {
+        std::FILE* f = std::fopen(p.string().c_str(), "wb");
+        std::fwrite(text.data(), 1, text.size(), f);
+        std::fclose(f);
+    };
+    write(dir / "a.frag", "void main() {}");
+    write(dir / "notes.txt", "skipped");
+    write(dir / "fx" / "b.glsl", "void main() {}");
+    write(dir / "fx" / ".hidden" / "c.frag", "void main() {}");
+    write(dir / "clip.mp4", "not decoded");
+
+    size_t folders = d.model.folders.size(), shaders = d.model.shaders.size(), media = d.model.media.size();
+    std::string error;
+    int count = 0;
+    Uid f = importFolder(d, root, dir.string(), error, &count);
+    CHECK(!f.is_nil());
+    CHECK(error.empty());
+    CHECK(count == 3);
+    CHECK(d.model.folders.find(f)->label == dir.filename().string());
+    CHECK(d.model.folders.find(f)->parentUid == root);
+    CHECK(d.model.folders.size() == folders + 3); // the folder, fx, empty
+    CHECK(d.model.shaders.size() == shaders + 2);
+    CHECK(d.model.media.size() == media + 1);
+    Uid fx;
+    for (const Folder& c : d.model.folders)
+        if (c.parentUid == f && c.label == "fx") fx = c.uid;
+    CHECK(!fx.is_nil());
+    int inFx = 0;
+    for (const Shader& s : d.model.shaders) inFx += s.folderUid == fx;
+    CHECK(inFx == 1);
+
+    CHECK(importFolder(d, root, (dir / "missing").string(), error).is_nil());
+    CHECK(!error.empty());
+    std::filesystem::remove_all(dir);
+}
+
 static void testHistory() {
     EditorState ed;
     Document d = ops::newProject("t");
@@ -333,7 +376,8 @@ int main() {
     const Test tests[] = {
         {"builtins", testBuiltins},         {"shader format", testShaderFormat}, {"linking", testLinking},
         {"delete cascade", testDeleteCascade}, {"shader recompile", testShaderRecompile},
-        {"json round trip", testJsonRoundTrip}, {"save and load", testSaveLoad}, {"history", testHistory},
+        {"json round trip", testJsonRoundTrip}, {"save and load", testSaveLoad},
+        {"import folder", testImportFolder}, {"history", testHistory},
         {"timeline ops", testTimelineOps}, {"playback", testPlayback},
         {"timelines", testTimelines},
     };

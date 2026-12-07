@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -198,6 +199,54 @@ Uid importShader(Document& doc, const Uid& folderUid, const std::string& filePat
         return {};
     }
     return ops::addShaderFile(doc, folderUid, fs::path(filePath).filename().string(), source);
+}
+
+namespace {
+
+void importDirectory(Document& doc, const Uid& folder, const fs::path& dir, int& count, int& failed,
+                     std::string& firstError) {
+    std::vector<fs::path> dirs, files;
+    std::error_code ec;
+    for (fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end;
+         it.increment(ec)) {
+        std::string name = it->path().filename().string();
+        if (name.empty() || name[0] == '.') continue;
+        std::error_code e2;
+        if (it->is_directory(e2)) dirs.push_back(it->path());
+        else if (isMediaFile(name) || isShaderFile(name)) files.push_back(it->path());
+    }
+    std::sort(dirs.begin(), dirs.end());
+    std::sort(files.begin(), files.end());
+    for (const fs::path& f : files) {
+        std::string error;
+        std::string path = f.string();
+        Uid uid = isShaderFile(path) ? importShader(doc, folder, path, error) : importMedia(doc, folder, path, error);
+        if (!uid.is_nil()) ++count;
+        else if (failed++ == 0) firstError = error;
+    }
+    for (const fs::path& d : dirs)
+        importDirectory(doc, ops::newFolder(doc, folder, d.filename().string()), d, count, failed, firstError);
+}
+
+} // namespace
+
+Uid importFolder(Document& doc, const Uid& parentFolderUid, const std::string& dirPath, std::string& error,
+                 int* imported) {
+    std::error_code ec;
+    fs::path dir = fs::weakly_canonical(fs::path(dirPath), ec);
+    if (ec || !fs::is_directory(dir, ec)) {
+        error = "Not a folder: " + dirPath;
+        return {};
+    }
+    std::string label = dir.filename().string();
+    if (label.empty()) label = "folder";
+    Uid folder = ops::newFolder(doc, parentFolderUid, label);
+    int count = 0, failed = 0;
+    std::string firstError;
+    importDirectory(doc, folder, dir, count, failed, firstError);
+    if (failed) error = firstError + (failed > 1 ? " (and " + std::to_string(failed - 1) + " more)" : "");
+    if (imported) *imported = count;
+    return folder;
 }
 
 Document makeDemoProject(EditorState& ed) {

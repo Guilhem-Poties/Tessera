@@ -23,6 +23,13 @@ bool loadProject(const std::string& path, Document& doc, EditorState& ed, std::s
 // audio stay external references.
 Uid importMedia(Document& doc, const Uid& folderUid, const std::string& filePath, std::string& error);
 Uid importShader(Document& doc, const Uid& folderUid, const std::string& filePath, std::string& error);
+// Imports a directory as a new project folder named after it, with its
+// sub-directories as sub-folders and its media and shader files inside them.
+// Hidden entries and unsupported files are skipped. Returns the new folder, or
+// nil with `error` set if the directory can't be read. `error` also reports
+// files that failed to import; `imported` (if given) counts the files added.
+Uid importFolder(Document& doc, const Uid& parentFolderUid, const std::string& dirPath, std::string& error,
+                 int* imported = nullptr);
 
 bool isMediaFile(const std::string& path);
 bool isShaderFile(const std::string& path);

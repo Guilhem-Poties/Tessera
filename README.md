@@ -123,7 +123,8 @@ folders, shown in the design's *Graphs* tab, are not modelled yet.
 
 ## Using it
 
-- **Project / Library / Graphs**: import files, create folders (new files land
+- **Project / Library / Graphs**: import files or whole folders (sub-folders
+  included), create folders (new files land
   in the selected folder; right-click for *New shader*), browse node types and
   graphs. Drag any item into a graph or onto the timeline; double-click adds it
   to the open graph (or opens a graph).
