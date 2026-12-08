@@ -68,14 +68,19 @@ TexRef Runtime::composite(const Document& doc, const Uid& timelineUid, float tim
     };
 
     for (const Track* track : m.tracksBottomToTop(timelineUid)) {
-        // Active clip at `t`: the latest start wins. Transitions can be skipped
-        // to find what they blend.
+        // Active clip at `t`: a transition wins over the clips it blends,
+        // otherwise the latest start wins. Transitions can be skipped to find
+        // what they blend.
         auto activeAt = [&](float t, bool skipTransitions) {
             const Clip* found = nullptr;
+            bool foundTransition = false;
             for (const Clip& c : m.clips) {
                 if (c.trackUid != track->uid || t < c.start || t >= c.start + c.duration) continue;
-                if (skipTransitions && m.kindOf(c.sourceUid) == Kind::Shader && isTransitionShader(doc, c.sourceUid)) continue;
-                if (!found || c.start >= found->start) found = &c;
+                bool transition = m.kindOf(c.sourceUid) == Kind::Shader && isTransitionShader(doc, c.sourceUid);
+                if (transition && skipTransitions) continue;
+                if (found && foundTransition && !transition) continue;
+                if (!found || (transition && !foundTransition) || c.start >= found->start) found = &c;
+                foundTransition = foundTransition || transition;
             }
             return found;
         };
