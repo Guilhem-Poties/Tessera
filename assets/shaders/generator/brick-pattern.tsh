@@ -1,0 +1,30 @@
+/* @tessera {
+  "label": "Brick Pattern", "category": "Generator",
+  "description": "A wall of offset bricks separated by mortar lines.",
+  "credit": "patriciogv (The Book of Shaders), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "brickCountWidth", "type": "float", "default": 0.082, "min": 0, "max": 1},
+    {"name": "brickCountHeight", "type": "float", "default": 0.082, "min": 0, "max": 1},
+    {"name": "fillSize", "type": "float", "default": 0.9, "min": 0, "max": 1},
+    {"name": "brickOffsetX", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "brickOffsetY", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "fillColor", "type": "color", "default": "#000000"},
+    {"name": "fillAlpha", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "brickColor", "type": "color", "default": "#ffffff"}
+  ]
+} */
+// The brick counts are normalised: 0..1 maps to the original 1..50 whole bricks.
+
+vec4 render(vec2 uv){
+  vec2 count = round(mix(vec2(1.0), vec2(50.0), vec2(brickCountWidth, brickCountHeight)));
+  vec2 st = (uv + vec2(brickOffsetX, brickOffsetY)) * count;
+  st.x += step(1.0, mod(st.y, 2.0)) * 0.5;    // shift every other row by half a brick
+  st = fract(st);
+
+  // brick = the centred box of side fillSize; the rest is mortar ("fill")
+  vec2 edge = vec2(0.5 - 0.5 * fillSize);
+  vec2 b = smoothstep(edge, edge + 1e-4, st) * smoothstep(edge, edge + 1e-4, 1.0 - st);
+
+  vec4 mortar = vec4(fillColor * fillAlpha, fillAlpha);
+  return mix(mortar, vec4(brickColor, 1.0), b.x * b.y);
+}

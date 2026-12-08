@@ -1,0 +1,20 @@
+/* @tessera {
+  "label": "Stripes", "category": "Generator",
+  "description": "Two-colour horizontal or vertical stripes with an adjustable split.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "width", "type": "float", "default": 0.25, "min": 0, "max": 1},
+    {"name": "offset", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "vertical", "type": "bool", "default": false},
+    {"name": "color1", "type": "color", "default": "#ffffff"},
+    {"name": "color2", "type": "color", "default": "#000000"},
+    {"name": "splitPos", "type": "float", "default": 0.5, "min": 0, "max": 1}
+  ]
+} */
+vec4 render(vec2 uv){
+  float w = width * 0.5 * RES.x;                       // half a period, in pixels
+  float coord = vertical ? uv.y * RES.y : uv.x * RES.x;
+  // offset is a fraction of the render width (ISF: unbounded pixels)
+  bool first = w == 0.0 || mod((coord + offset * RES.x) / w, 2.0) < 2.0 * splitPos;
+  return vec4(first ? color1 : color2, 1.0);
+}

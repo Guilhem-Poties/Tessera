@@ -1,0 +1,22 @@
+/* @tessera {
+  "label": "VU Meter", "category": "Generator",
+  "description": "A five-segment level meter (green, yellow, red); link an audio level into audioLevel.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "audioLevel", "type": "float", "default": 1, "min": 0, "max": 1},
+    {"name": "vertical", "type": "bool", "default": false},
+    {"name": "color1", "type": "color", "default": "#00ff00"},
+    {"name": "color2", "type": "color", "default": "#ffff00"},
+    {"name": "color3", "type": "color", "default": "#ff0000"}
+  ]
+} */
+const float DIVISIONS = 5.0;
+
+vec4 render(vec2 uv){
+  float loc = vertical ? uv.y : uv.x;
+  if (loc >= audioLevel) return vec4(0.0);
+  float seg = floor(loc * DIVISIONS);
+  // segments 0-2: color1, 3: color2, 4: color3
+  vec3 c = seg <= DIVISIONS * 0.5 ? color1 : (seg <= DIVISIONS - 2.0 ? color2 : color3);
+  return vec4(c, 1.0);
+}

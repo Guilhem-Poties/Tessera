@@ -1,0 +1,26 @@
+/* @tessera {
+  "label": "Lines", "category": "Generator",
+  "description": "Parallel soft-edged lines at any angle.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "spacing", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "line_width", "type": "float", "default": 0.05, "min": 0, "max": 1},
+    {"name": "angle", "type": "float", "default": 0.25, "min": -1, "max": 1},
+    {"name": "shift", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "color1", "type": "color", "default": "#ffffff"},
+    {"name": "color2", "type": "color", "default": "#000000"}
+  ]
+} */
+const float PI = 3.14159265359;
+
+vec4 render(vec2 uv){
+  if (spacing <= 0.0) return vec4(color2, 1.0);   // ISF produced NaN here, which drew color2
+  float s = sin(angle * PI), c = cos(angle * PI);
+  vec2 px = uv * RES;
+  // distance across the lines, in units of the line period (RES.y * spacing pixels)
+  float d = (s * px.x + c * px.y) * max(1.0 / (RES.y * spacing), 0.001);
+  float w = line_width > spacing ? 0.99 * spacing : line_width;
+  float pat = mod(d + shift * spacing + w * 0.5, spacing);
+  float percent = (pat > 0.0 && pat <= w) ? clamp(1.0 - abs(w - 2.0 * pat) / w, 0.0, 1.0) : 0.0;
+  return vec4(mix(color2, color1, percent), 1.0);
+}

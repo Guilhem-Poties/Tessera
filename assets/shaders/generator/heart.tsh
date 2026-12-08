@@ -1,0 +1,17 @@
+/* @tessera {
+  "label": "Heart", "category": "Generator",
+  "description": "A solid heart on a transparent background.",
+  "credit": "by VIDVOX (ISF), adapted from glsl.io; ported to Tessera",
+  "inputs": [
+    {"name": "size", "type": "float", "default": 0.25, "min": 0, "max": 1},
+    {"name": "color", "type": "color", "default": "#ff0000"}
+  ]
+} */
+vec4 render(vec2 uv){
+  if (size == 0.0) return vec4(0.0);
+  vec2 o = (uv - vec2(0.5, 0.4)) / (1.6 * size);
+  float k = dot(o, o) - 0.3;
+  // (x^2 + y^2 - 0.3)^3 < x^2 y^3, with exact cubes (pow of a negative is undefined)
+  float inside = float(k * k * k < o.x * o.x * o.y * o.y * o.y);
+  return vec4(color, 1.0) * inside;
+}

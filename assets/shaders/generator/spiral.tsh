@@ -1,0 +1,36 @@
+/* @tessera {
+  "label": "Spiral", "category": "Generator",
+  "description": "An Archimedean spiral with adjustable turns, width and softness.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "rotation", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "count", "type": "float", "default": 2, "min": 0.1, "max": 50},
+    {"name": "width", "type": "float", "default": 0.125, "min": 0, "max": 0.25},
+    {"name": "softness", "type": "float", "default": 0.25, "min": 0, "max": 1},
+    {"name": "color1", "type": "color", "default": "#000000"},
+    {"name": "color1Alpha", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "color2", "type": "color", "default": "#ffffff"}
+  ]
+} */
+const float TAU = 6.28318530718;
+
+vec4 render(vec2 uv){
+  vec4 c1 = vec4(color1 * color1Alpha, color1Alpha);
+  float w = width * width * 4.0;    // quadratic for a perceptually linear width
+  if (w == 0.0) return c1;
+
+  vec2 d = (uv - 0.5) * vec2(1.0, RES.y / RES.x);   // width-normalised
+  float r = 2.0 * count * length(d) + w;
+  float theta = atan(d.y, d.x);
+  float rot = rotation * TAU;
+
+  // r = a + b * theta: find the turn this pixel belongs to
+  bool lower = r * sin(theta + rot) < 0.0;
+  theta = mod(theta + rot, TAU) + TAU * floor(lower ? r - w : r + w);
+
+  float dist = abs(r - theta / TAU);
+  if (dist >= w) return c1;
+  float edge = w * (1.0 - softness);
+  if (dist <= edge) return vec4(color2, 1.0);
+  return mix(vec4(color2, 1.0), c1, (dist - edge) / max(w * softness, 0.001));
+}

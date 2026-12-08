@@ -1,0 +1,67 @@
+/* @tessera {
+  "label": "Simple Shape", "category": "Generator",
+  "description": "A circle, square, triangle or heart with rounded corners, a border and soft edges.",
+  "credit": "Created by Modulo PI (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "fillColor", "type": "color", "default": "#ffffff"},
+    {"name": "backgroundColor", "type": "color", "default": "#000000"},
+    {"name": "backgroundAlpha", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "borderColor", "type": "color", "default": "#000000"},
+    {"name": "borderThickness", "type": "float", "default": 0, "min": 0, "max": 0.5},
+    {"name": "shapeMode", "type": "choice", "options": ["Circle", "Square", "Triangle", "Heart"], "default": "Circle"},
+    {"name": "size", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "rotation", "type": "float", "default": 0, "min": -1, "max": 1},
+    {"name": "centerX", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "centerY", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "edgeSoftness", "type": "float", "default": 0, "min": 0, "max": 0.2},
+    {"name": "cornerRadius", "type": "float", "default": 0, "min": 0, "max": 0.5}
+  ]
+} */
+const float PI = 3.14159265359;
+const float TAU = 6.28318530718;
+
+float sdSquare(vec2 p, float s){
+  vec2 d = abs(p) - vec2(s);
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+
+float sdTriangle(vec2 p, float r){
+  const float k = 1.7320508;   // sqrt(3)
+  p.x = abs(p.x) - r;
+  p.y = p.y + r / k;
+  if (p.x + k * p.y > 0.0) p = vec2(p.x - k * p.y, -k * p.x - p.y) / 2.0;
+  p.x -= clamp(p.x, -2.0 * r, 0.0);
+  return -length(p) * sign(p.y);
+}
+
+float sdHeart(vec2 p, float s){
+  p /= s;
+  p.y -= 0.5;
+  float h = abs(atan(p.x, p.y) / PI);
+  float d = (13.0 * h - 22.0 * h * h + 10.0 * h * h * h) / (6.0 - 5.0 * h);
+  return (length(p) - d) * s;
+}
+
+vec4 render(vec2 uv){
+  // height-normalised coordinates around the centre
+  vec2 p = (uv - vec2(centerX, centerY)) * vec2(RES.x / RES.y, 1.0);
+  float c = cos(rotation * TAU), sn = sin(rotation * TAU);
+  p = vec2(p.x * c - p.y * sn, p.x * sn + p.y * c);
+
+  float s = size * 0.5;
+  float radius = min(cornerRadius, s * 0.99);
+  float dist;
+  if (shapeMode == 0)      dist = length(p) - s;
+  else if (shapeMode == 1) dist = sdSquare(p, s - radius) - radius;
+  else if (shapeMode == 2) dist = sdTriangle(p, s - radius) - radius;
+  else                     dist = sdHeart(p, s) - radius;
+
+  float e = max(edgeSoftness, 1e-6);   // smoothstep(0, 0, x) is undefined
+  float fillMask = 1.0 - smoothstep(-e, e, dist + borderThickness * 0.5);
+  float outerMask = 1.0 - smoothstep(-e, e, dist - borderThickness * 0.5);
+
+  // background -> border -> fill
+  vec4 col = vec4(backgroundColor * backgroundAlpha, backgroundAlpha);
+  col = mix(col, vec4(borderColor, 1.0), outerMask - fillMask);
+  return mix(col, vec4(fillColor, 1.0), fillMask);
+}

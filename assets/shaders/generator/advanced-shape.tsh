@@ -1,0 +1,73 @@
+/* @tessera {
+  "label": "Advanced Shape", "category": "Generator",
+  "description": "A polygon or star with a border and soft edges, optionally repeated in a grid.",
+  "credit": "Modified from VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "fillColor", "type": "color", "default": "#ffffff"},
+    {"name": "backgroundColor", "type": "color", "default": "#000000"},
+    {"name": "backgroundAlpha", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "borderColor", "type": "color", "default": "#ff0000"},
+    {"name": "borderThickness", "type": "float", "default": 0, "min": 0, "max": 0.5},
+    {"name": "edgeBlur", "type": "float", "default": 0, "min": 0, "max": 0.5},
+    {"name": "polygonSides", "type": "float", "default": 6, "min": 3, "max": 32},
+    {"name": "starInset", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "size", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "rotation", "type": "float", "default": 0, "min": -1, "max": 1},
+    {"name": "centerX", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "centerY", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "horizontalRepeat", "type": "float", "default": 1, "min": 1, "max": 9},
+    {"name": "verticalRepeat", "type": "float", "default": 1, "min": 1, "max": 9},
+    {"name": "horizontalPadding", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "verticalPadding", "type": "float", "default": 0, "min": 0, "max": 1}
+  ]
+} */
+const float PI = 3.14159265359;
+
+// Coverage of a polygon/star of circumradius `radius` (pixels) whose edge
+// sits at radius * k from the centre in this pixel's direction.
+float coverage(float dist, float radius, float k, float blurSize){
+  float sdf = dist - radius * k;
+  return blurSize > 0.0 ? 1.0 - smoothstep(-blurSize, blurSize, sdf) : float(sdf < 0.0);
+}
+
+vec4 render(vec2 uv){
+  vec2 p = uv * RES;
+  float half_ = min(RES.x, RES.y) * size * 0.5;
+  vec2 rectMin = vec2(centerX, centerY) * RES - half_;
+  vec2 rectSize = vec2(2.0 * half_);
+
+  // Pick the grid cell this pixel falls in (outside the pattern: the first cell).
+  vec2 reps = floor(vec2(horizontalRepeat, verticalRepeat));
+  vec2 cell = max(rectSize / reps, 1e-6);
+  vec2 rel = p - rectMin;
+  vec2 inside = step(0.0, rel) * step(rel, rectSize);
+  vec2 origin = rectMin + cell * floor(rel / cell) * inside;
+
+  // Padding shrinks the shape within its cell.
+  vec2 pad = cell * vec2(horizontalPadding, verticalPadding) * 0.5;
+  vec2 shapeSize = cell - 2.0 * pad;
+  vec2 center = origin + pad + shapeSize * 0.5;
+  float minSide = min(shapeSize.x, shapeSize.y);
+  float borderSize = minSide * borderThickness;
+
+  // Polar coordinates in the rotated shape frame (shared by fill and border).
+  vec2 local = p - center;
+  float c = cos(rotation * PI), s = sin(rotation * PI);
+  local = vec2(local.x * c - local.y * s, local.x * s + local.y * c);
+  float angle = atan(local.y, local.x);
+  float dist = length(local);
+
+  // Edge radius as a fraction of the circumradius, in this direction.
+  float edgeAngle = PI / floor(polygonSides);
+  float a = mod(angle + edgeAngle, 2.0 * edgeAngle) - edgeAngle;
+  float polygonK = cos(edgeAngle) / cos(a);
+  float starK = mix(1.0, 1.0 - starInset, abs(a) / edgeAngle);
+  float k = starInset >= 0.001 ? starK : polygonK;
+
+  float inFill = coverage(dist, minSide * 0.5, k, minSide * edgeBlur);
+  float inBorder = coverage(dist, minSide * 0.5 + borderSize, k, (minSide + 2.0 * borderSize) * edgeBlur);
+
+  vec4 col = vec4(backgroundColor * backgroundAlpha, backgroundAlpha);
+  col = mix(col, vec4(borderColor, 1.0), inBorder);
+  return mix(col, vec4(fillColor, 1.0), inFill);
+}
