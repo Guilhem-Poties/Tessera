@@ -1,0 +1,22 @@
+/* @tessera {
+  "label": "Mirror Edge", "category": "FX",
+  "description": "Rotates, offsets and mirrors the image into four reflected tiles.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "angle", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "shiftX", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "shiftY", "type": "float", "default": 0.5, "min": 0, "max": 1}
+  ]
+} */
+vec4 render(vec2 uv){
+  // (from the ISF vertex shader) rotate around the centre, in pixels so the aspect ratio is kept
+  float a = 6.28318530718 * angle;
+  float c = cos(a), s = sin(a);
+  vec2 p = (uv - 0.5) * RES;
+  vec2 loc = (mat2(c, s, -s, c) * p + 0.5) / RES + 0.5;
+
+  loc = mod(loc + vec2(shiftX, shiftY), 1.0);
+  // mirror so the image is repeated 4 times at different reflections
+  return texture(image, 2.0 * abs(loc - 0.5));
+}
