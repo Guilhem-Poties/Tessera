@@ -1,0 +1,108 @@
+/* @tessera {
+  "label": "Shape Morph Wrap", "category": "Distortion",
+  "description": "Wraps the image into a shape made by morphing two primitive shapes together.",
+  "credit": "by VIDVOX (ISF; shapes from the Pixel Spirit Deck by Patricio Gonzalez Vivo), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "mixPoint", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "shape1", "type": "choice", "options": ["Circle", "Triangle", "Rect", "Pentagram", "Hexagon", "Star1", "Star2", "Heart", "Rays"], "default": "Circle"},
+    {"name": "shape2", "type": "choice", "options": ["Circle", "Triangle", "Rect", "Pentagram", "Hexagon", "Star1", "Star2", "Heart", "Rays"], "default": "Triangle"},
+    {"name": "shapeWobble", "type": "float", "default": 0, "min": 0, "max": 2},
+    {"name": "preRotateAngle", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "angleShift", "type": "float", "default": 0.75, "min": 0, "max": 1},
+    {"name": "repeatStyle", "type": "choice", "options": ["None", "Extend", "Repeat", "Reflect"], "default": "None"},
+    {"name": "repeatDecay", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "resultSize", "type": "float", "default": 1, "min": 0, "max": 1},
+    {"name": "resultWidth", "type": "float", "default": 1, "min": 0, "max": 2},
+    {"name": "resultAngle", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "resultCenterX", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "resultCenterY", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "mirrorX", "type": "bool", "default": true},
+    {"name": "mirrorY", "type": "bool", "default": false},
+    {"name": "time", "type": "time"}
+  ]
+} */
+const float PI = 3.14159265;
+const float TAU = 6.28318531;
+
+mat2 rot2(float a){ float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+
+// Shape distance functions from the Pixel Spirit Deck
+float circleSDF(vec2 st){ return length(st - 0.5) * 2.0; }
+float triSDF(vec2 st){
+  st = (st * 2.0 - 1.0) * 2.0;
+  return max(abs(st.x) * 0.866025 + st.y * 0.5, -st.y * 0.5);
+}
+float polySDF(vec2 st, int V){
+  st = st * 2.0 - 1.0;
+  float a = atan(st.x, st.y) + PI;
+  float v = TAU / float(V);
+  return cos(floor(0.5 + a / v) * v - a) * length(st);
+}
+float hexSDF(vec2 st){
+  st = abs(st * 2.0 - 1.0);
+  return max(st.y, st.x * 0.866025 + st.y * 0.5);
+}
+float heartSDF(vec2 st){
+  st -= vec2(0.5, 0.8);
+  float len = length(st);
+  st /= max(len, 1e-6);
+  return len * 5.5 - (st.y * pow(abs(st.x), 0.67) / (st.y + 1.5) - 2.0 * st.y + 1.26);
+}
+float starSDF(vec2 st, int V, float s){
+  st = st * 4.0 - 2.0;
+  float seg = atan(st.y, st.x) / TAU * float(V);
+  float a = ((floor(seg) + 0.5) / float(V) + mix(s, -s, step(0.5, fract(seg)))) * TAU;
+  return abs(dot(vec2(cos(a), sin(a)), st));
+}
+float raysSDF(vec2 st, int N){
+  st -= 0.5;
+  return fract(atan(st.y, st.x) / TAU * float(N));
+}
+
+float shapeSDF(vec2 st, int shape){
+  if (shape == 0) return circleSDF(st);
+  if (shape == 1) return triSDF(st);
+  if (shape == 2) return polySDF(st, 4);
+  if (shape == 3) return polySDF(vec2(st.x, st.y / 0.89217), 5);
+  if (shape == 4) return hexSDF(st);
+  if (shape == 5) return starSDF(st, 5, 0.07);
+  if (shape == 6) return starSDF(st, 12, 0.12);
+  if (shape == 7) return heartSDF(st);
+  return raysSDF(st, 6);
+}
+
+vec4 render(vec2 uv){
+  float size = 0.1 + resultSize * resultSize * 0.9;   // quadratic for a perceptually linear control
+  // move to the centre, rotate in pixels, then scale so the shape is round whatever the aspect ratio
+  vec2 q = rot2(TAU * resultAngle - PI) * ((uv - vec2(resultCenterX, resultCenterY)) * RES);
+  q /= min(RES.x, RES.y) * size * vec2(max(resultWidth, 1e-6), 1.0);
+  vec2 st = q + 0.5;
+
+  float val = mix(shapeSDF(st, shape1), shapeSDF(st, shape2), mixPoint);
+  float a = atan(-q.y, -q.x) / TAU + 0.5;   // angle around the centre, 0..1
+  val += shapeWobble * (sin(time + 10.0 * TAU * a) / 13.0
+                      + sin(-2.1 * time + 17.0 * TAU * a) / 17.0
+                      + sin(19.0 * TAU * a) / 19.0);
+
+  float r = val;
+  if (repeatStyle == 1) r = clamp(r, 0.0, 1.0);
+  else if (repeatStyle == 2) r = fract(r);
+  else if (repeatStyle == 3) r = 1.0 - abs(mod(r, 2.0) - 1.0);
+  if (r > 1.0) return vec4(0.0);
+
+  // polar unwrap: angle -> x, shape distance -> y
+  vec2 pt = vec2(fract(a + angleShift), r);
+  if (mirrorX) pt.x = 1.0 - abs(2.0 * pt.x - 1.0);
+  if (mirrorY) pt.y = 1.0 - abs(2.0 * pt.y - 1.0);
+  pt = rot2(TAU * preRotateAngle - PI) * (pt - 0.5) + 0.5;
+  vec4 c = texture(image, pt);
+
+  // fade the extended / repeated copies (on straight alpha, as in ISF)
+  float fade = 1.0;
+  if (repeatStyle == 1 && val > 1.0) fade = 1.0 - repeatDecay * val;
+  else if (repeatStyle >= 2) fade = 1.0 - repeatDecay * floor(val) * (1.0 + size);
+  if (fade == 1.0) return c;
+  c = unpremul(c);
+  return premul(vec4(c.rgb, clamp(c.a * fade, 0.0, 1.0)));
+}
