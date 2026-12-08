@@ -20,5 +20,6 @@ vec4 render(vec2 uv){
   vec2 cell = fract(uv * vec2(detailX, detailY));
   // horizontal shift varies per row, vertical shift per column
   vec2 wave = vec2(rand(vec2(cell.y, t + 1.0)), rand(vec2(cell.x, t))) - 0.5;
-  return texture(image, uv + wave * vec2(displaceX, displaceY));
+  // displace is normalised: 0..1 maps back to the original 0..0.1 of the frame
+  return texture(image, uv + wave * vec2(displaceX, displaceY) * 0.1);
 }

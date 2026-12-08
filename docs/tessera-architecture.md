@@ -421,7 +421,7 @@ vec4 render(vec2 uv){
 - **Compile errors** report line numbers in the `.tsh` file, using `#line`.
 - **Recompiling** updates the NodeType's label and category. It also syncs the parameters of every Node, Effect and effect Clip that uses the shader, keeping existing values.
 
-**The shader library.** Every `assets/shaders/<folder>/<name>.tsh` is compiled into the app and served at `tessera://shaders/<folder>/<name>.tsh`, like the built-ins below. Its `category` is the folder (Color, Distortion, FX, Generator, Glitch, Processing, Stylise, Tools, Blend, Transition), which is also its group in the Library. Most of these shaders are ports of ISF shaders. `tessera --check-shaders [<filter or path>]` compiles them (or `.tsh` files on disk) and `tessera --render-shader <path> <out.png>` renders one, so a shader can be checked without opening the app.
+**The shader library.** Every `assets/shaders/<folder>/<name>.tsh` is compiled into the app and served at `tessera://shaders/<folder>/<name>.tsh`, like the built-ins below. Its `category` is the folder (Color, Distortion, FX, Generator, Glitch, Processing, Stylise, Tools, Blend, Transition), which is also its group in the Library. Most of these shaders are ports of ISF shaders; [shader-library.md](shader-library.md) lists them, the ISF shaders not yet ported and the open decisions. `tessera --check-shaders [<filter or path>]` compiles them (or `.tsh` files on disk) and `tessera --render-shader <path> <out.png>` renders one, so a shader can be checked without opening the app.
 
 **Built-in shaders:**
 

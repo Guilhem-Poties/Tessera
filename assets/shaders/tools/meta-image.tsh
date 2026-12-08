@@ -12,8 +12,9 @@
   ]
 } */
 vec4 render(vec2 uv){
-  // Cell size as a fraction of the frame (0.143 ≈ 7 cells across).
-  vec2 cell = max(vec2(cellCountWidth, cellCountHeight), vec2(0.001));
+  // The cell counts are normalised: 0..1 maps back to the original 1..50 whole cells
+  // across and down (default 0.143 -> 8).
+  vec2 cell = 1.0 / round(mix(vec2(1.0), vec2(50.0), vec2(cellCountWidth, cellCountHeight)));
   vec2 p0 = floor(uv / cell) * cell;   // bottom-left corner of this cell
   vec2 p1 = p0 + cell;                 // top-right (clamped by the sampler)
 

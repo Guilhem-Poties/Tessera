@@ -1,5 +1,5 @@
 /* @tessera {
-  "label": "Triangles", "category": "Generator",
+  "label": "Triangles", "category": "Stylise",
   "description": "Turns the image into a mosaic of flat-coloured triangles.",
   "credit": "by VIDVOX (ISF), ported to Tessera",
   "inputs": [

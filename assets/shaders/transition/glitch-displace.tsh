@@ -28,6 +28,7 @@ vec4 render(vec2 uv){
   vec4 dColor2 = texture(from, displace(color2, uv, 0.33, 0.5, ease2(progress)));
   float gray = 2.0 * dot(min(dColor2, dColor1).rgb, vec3(0.299, 0.587, 0.114));
   color1 = mix(color1, vec4(vec3(gray), 2.0), smoothstep(0.0, 0.5, progress));
-  color2 = mix(color2, dColor1, smoothstep(1.0, 0.5, progress));
-  return mix(color1, color2, val);
+  color2 = mix(color2, dColor1, 1.0 - smoothstep(0.5, 1.0, progress));   // smoothstep needs edge0 < edge1
+  // the grey flash has alpha 2 in the original (clipped by ISF's 8-bit output): clamp
+  return clamp(mix(color1, color2, val), 0.0, 1.0);
 }
