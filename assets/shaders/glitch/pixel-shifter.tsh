@@ -1,0 +1,38 @@
+/* @tessera {
+  "label": "Pixel Shifter", "category": "Glitch",
+  "description": "Shifts rows and columns of pixels along a sine or linear ramp, with optional random jitter and mirroring.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "hPhase", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "hFrequency", "type": "float", "default": 1, "min": -16, "max": 16},
+    {"name": "hRandom", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "vPhase", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "vFrequency", "type": "float", "default": 0, "min": -16, "max": 16},
+    {"name": "vRandom", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "doSin", "type": "bool", "default": true},
+    {"name": "mirror", "type": "bool", "default": true},
+    {"name": "time", "type": "time"}
+  ]
+} */
+const float TAU = 6.28318530718;
+
+float rand(vec2 co){ return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
+
+vec4 render(vec2 uv){
+  vec2 loc = uv;
+  float modVal = mirror ? 2.0 : 1.0;
+
+  // shift x by a function of y (then y by a function of the shifted x)
+  float hs = doSin ? sign(hFrequency) * 0.5 * (1.0 + cos(TAU * (hPhase + hFrequency * loc.y)))
+                   : hFrequency * loc.y + hPhase;
+  loc.x = mod(hRandom * rand(vec2(time * (doSin ? 0.127 : 0.129), loc.x)) + loc.x + hs, modVal);
+
+  float vs = doSin ? sign(vFrequency) * 0.5 * (1.0 + cos(TAU * (vPhase + vFrequency * loc.x)))
+                   : vFrequency * loc.x + vPhase;
+  loc.y = mod(vRandom * rand(vec2(time * (doSin ? 0.273 : 0.341), loc.y)) + loc.y + vs, modVal);
+
+  // mirror the 1..2 range back into 0..1 (no-op when mirror is off)
+  loc = min(loc, 2.0 - loc);
+  return texture(image, loc);
+}

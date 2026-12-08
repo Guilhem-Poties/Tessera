@@ -1,0 +1,54 @@
+/* @tessera {
+  "label": "Glitch Shifter", "category": "Glitch",
+  "description": "Randomly shifts and zooms horizontal or vertical bands of the image, optionally swapping in a second image.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "glitchSize", "type": "float", "default": 0.1, "min": 0, "max": 0.5},
+    {"name": "glitchHorizontal", "type": "float", "default": 0.2, "min": 0, "max": 1},
+    {"name": "glitchVertical", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "randomizeSize", "type": "bool", "default": true},
+    {"name": "randomizeZoom", "type": "bool", "default": false},
+    {"name": "useAltImage", "type": "bool", "default": false},
+    {"name": "altImage", "type": "texture"},
+    {"name": "offsetX", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "offsetY", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "time", "type": "time"}
+  ]
+} */
+float rand(vec2 co){ return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
+
+vec4 render(vec2 uv){
+  vec2 xy = uv;
+
+  // band size, optionally randomised once per frame
+  float randomOffset = randomizeSize ? rand(vec2(time)) : 0.0;
+  float size = randomizeSize ? randomOffset * glitchSize : glitchSize;
+
+  // one random value per horizontal band (x) and per vertical band (y)
+  vec2 rnd;
+  if (size > 0.0) {
+    rnd.x = rand(vec2(floor(randomOffset + xy.y / size) * size, time));
+    rnd.y = rand(vec2(floor(randomOffset + xy.x / size) * size, time));
+  } else {
+    rnd.x = rand(vec2(xy.x, time));
+    rnd.y = rand(vec2(xy.y, time));
+  }
+  bool h = rnd.x < glitchHorizontal;
+  bool v = rnd.y < glitchVertical;
+  if (!(h || v)) return texture(image, xy);
+
+  if (randomizeZoom) {
+    float level = (h && v) ? rand(rnd) / 5.0 + 0.9 : (h ? rnd.x : rnd.y) + 0.98;
+    xy = (xy - 0.5) / level + 0.5;
+  }
+
+  vec2 shift = vec2(offsetX, offsetY) - 0.5;
+  shift *= rand(shift + rnd);
+  if (h && v)  xy = mod(xy + rnd, 1.0) + shift;
+  else if (h)  xy = mod(xy + vec2(0.0, rnd.x) + shift, 1.0);
+  else         xy = mod(xy + vec2(rnd.y, 0.0) + shift, 1.0);
+
+  if (useAltImage && rand(vec2(time, xy.x)) < 0.5) return texture(altImage, xy);
+  return texture(image, xy);
+}
