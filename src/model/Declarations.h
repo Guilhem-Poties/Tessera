@@ -21,9 +21,11 @@ const std::string* shaderSource(const Document& doc, const Uid& shaderUid);
 const ShaderInfo* shaderInfo(const Document& doc, const Uid& shaderUid);
 
 bool isFilterShader(const Document& doc, const Uid& shaderUid);
+bool isTransitionShader(const Document& doc, const Uid& shaderUid);
 
 std::vector<ParamDecl> nodeTypeDecls(const Document& doc, const Uid& nodeTypeUid);
-// Shader inputs except `image`: settings of an Effect or of an effect Clip.
+// Shader inputs except textures (and a transition's `progress`, which its
+// clip drives): settings of an Effect or of a shader Clip.
 std::vector<ParamDecl> shaderSettingDecls(const Document& doc, const Uid& shaderUid);
 std::vector<ParamDecl> markerDecls();
 

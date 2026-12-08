@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <variant>
 #include <vector>
 
 using namespace tessera;
@@ -325,6 +326,42 @@ static void testTimelines() {
     for (const Marker& mk : d.model.markers) CHECK(mk.timelineUid != encore);
 }
 
+static void testTimeAndTransitions() {
+    // `time` inputs: a float uniform that is not stored, linkable through To float.
+    ShaderInfo info = parseTsh(R"(/* @tessera {"inputs": [{"name": "t", "type": "time"}]} */
+vec4 render(vec2 uv){ return vec4(fract(t)); })");
+    CHECK(info.ok && info.inputs.size() == 1 && info.inputs[0].type == ParamType::Time && info.inputs[0].linkable);
+    CHECK(std::holds_alternative<std::monostate>(info.inputs[0].def));
+    CHECK(buildFragmentSource(info).find("uniform float t;") != std::string::npos);
+
+    Document d = ops::newProject("t");
+    Uid g = ops::addGraph(d, "g");
+    Uid shake = ops::addNode(d, g, shaderType("distortion/shake.tsh"));
+    Uid lfo = ops::addNode(d, g, builtinType("LFO"));
+    const Parameter* time = d.model.findParam(shake, "time");
+    CHECK(time && time->paramType() == ParamType::Time && std::holds_alternative<std::monostate>(time->value));
+    Uid l = ops::link(d, param(d, lfo, "value"), param(d, shake, "time"));
+    CHECK(!l.is_nil() && d.model.converters.find(d.model.links.find(l)->converterUid)->toType == "float");
+
+    // Transitions: textures `from` and `to` plus a float `progress`.
+    ShaderInfo t = parseTsh(R"(/* @tessera {"inputs": [{"name": "from", "type": "texture"}, {"name": "to", "type": "texture"},
+  {"name": "progress", "type": "float"}]} */
+vec4 render(vec2 uv){ return mix(texture(from, uv), texture(to, uv), progress); })");
+    CHECK(t.ok && t.role == ShaderRole::Transition && t.category == "Transition");
+    ShaderInfo noProgress = parseTsh(R"(/* @tessera {"inputs": [{"name": "from", "type": "texture"}, {"name": "to", "type": "texture"}]} */
+vec4 render(vec2 uv){ return texture(from, uv); })");
+    CHECK(noProgress.ok && noProgress.role == ShaderRole::Mixer);
+
+    Uid fade = builtinShader("transition/fade.tsh");
+    CHECK(isTransitionShader(d, fade) && !isFilterShader(d, fade));
+    CHECK(shaderSettingDecls(d, fade).empty());   // progress follows the clip
+    Uid track = ops::addTrack(d, d.model.project()->timelineUid);
+    Uid clip = ops::addClip(d, track, fade, 3, 1);
+    CHECK(!clip.is_nil() && d.model.findParam(clip, "progress") == nullptr && d.model.findParam(clip, "from") == nullptr);
+    Uid fadeNode = ops::addNode(d, g, shaderType("transition/fade.tsh"));
+    CHECK(d.model.findParam(fadeNode, "progress") && d.model.findParam(fadeNode, "progress")->linkable);
+}
+
 int main() {
     struct Test {
         const char* name;
@@ -335,7 +372,7 @@ int main() {
         {"delete cascade", testDeleteCascade}, {"shader recompile", testShaderRecompile},
         {"json round trip", testJsonRoundTrip}, {"save and load", testSaveLoad}, {"history", testHistory},
         {"timeline ops", testTimelineOps}, {"playback", testPlayback},
-        {"timelines", testTimelines},
+        {"timelines", testTimelines}, {"time and transitions", testTimeAndTransitions},
     };
     for (const Test& t : tests) {
         int before = g_failures;

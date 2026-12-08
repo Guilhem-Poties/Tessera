@@ -1,0 +1,18 @@
+/* @tessera {
+  "label": "RGB Invert", "category": "Color",
+  "description": "Inverts the chosen channels.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "r", "type": "bool", "default": true},
+    {"name": "g", "type": "bool", "default": true},
+    {"name": "b", "type": "bool", "default": true},
+    {"name": "a", "type": "bool", "default": false}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec4 c = unpremul(texture(image, uv));
+  vec4 inv = 1.0 - c;
+  c = mix(c, inv, vec4(r, g, b, a));
+  return premul(c);
+}

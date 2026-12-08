@@ -411,13 +411,17 @@ vec4 render(vec2 uv){
 ```
 
 - **Uniforms** are generated from `inputs`. `TIME` and `RES` are always available.
-- **The standard library** provides `hash21`, `hash22`, `vnoise`, `fbm`, `hsv2rgb` and `rgb2hsv`.
+- **`time` inputs** (`{"name": "time", "type": "time"}`) are floats that follow the graph time (the clip time on the timeline). On a graph node they have a port: link anything into one (an LFO, a Value…) to drive it instead; the link runs through the To float converter. Shaders whose animation should be controllable use a `time` input rather than `TIME`.
+- **The standard library** provides `hash21`, `hash22`, `vnoise`, `fbm`, `hsv2rgb`, `rgb2hsv`, `luma`, and `unpremul` / `premul` for colour maths on premultiplied textures.
 - **The role is inferred from the inputs:**
   - No texture input: **generator**.
   - Exactly one texture input named `image`: **filter**, usable as an Effect or an effect clip.
-  - Several texture inputs: **mixer**.
+  - Two texture inputs named `from` and `to` plus a float `progress`: **transition**. In a graph it is a node like a mixer. On the timeline it is a transition clip: placed across the cut between two clips of a track, it blends the clip playing before it into the clip playing after it (or from/to transparent), with `progress` following the clip from 0 to 1.
+  - Any other set of textures: **mixer**.
 - **Compile errors** report line numbers in the `.tsh` file, using `#line`.
 - **Recompiling** updates the NodeType's label and category. It also syncs the parameters of every Node, Effect and effect Clip that uses the shader, keeping existing values.
+
+**The shader library.** Every `assets/shaders/<folder>/<name>.tsh` is compiled into the app and served at `tessera://shaders/<folder>/<name>.tsh`, like the built-ins below. Its `category` is the folder (Color, Distortion, FX, Generator, Glitch, Processing, Stylise, Tools, Blend, Transition), which is also its group in the Library. Most of these shaders are ports of ISF shaders. `tessera --check-shaders [<filter or path>]` compiles them (or `.tsh` files on disk) and `tessera --render-shader <path> <out.png>` renders one, so a shader can be checked without opening the app.
 
 **Built-in shaders:**
 

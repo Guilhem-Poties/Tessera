@@ -46,10 +46,23 @@ add_custom_command(
   COMMENT "Embedding fonts"
   VERBATIM)
 
+# The shader library: assets/shaders/<folder>/<name>.tsh, served at
+# tessera://shaders/<folder>/<name>.tsh. Adding a file re-runs the glob.
+file(GLOB_RECURSE TESSERA_SHADER_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/assets/shaders/*.tsh")
+list(SORT TESSERA_SHADER_FILES)
+set(TESSERA_EMBEDDED_SHADERS ${CMAKE_BINARY_DIR}/generated/EmbeddedShaders.cpp)
+add_custom_command(
+  OUTPUT ${TESSERA_EMBEDDED_SHADERS}
+  COMMAND ${CMAKE_COMMAND} "-DOUTPUT=${TESSERA_EMBEDDED_SHADERS}" "-DROOT=${CMAKE_SOURCE_DIR}/assets/shaders"
+          "-DINPUTS=${TESSERA_SHADER_FILES}" -P ${CMAKE_SOURCE_DIR}/cmake/EmbedShaders.cmake
+  DEPENDS ${TESSERA_SHADER_FILES} ${CMAKE_SOURCE_DIR}/cmake/EmbedShaders.cmake
+  COMMENT "Embedding the shader library"
+  VERBATIM)
+
 # Everything but main.cpp, shared by the app and the tests.
 file(GLOB_RECURSE TESSERA_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.cpp")
 list(REMOVE_ITEM TESSERA_SOURCES "${CMAKE_SOURCE_DIR}/src/main.cpp")
-add_library(tessera_core STATIC ${TESSERA_SOURCES} ${TESSERA_EMBEDDED})
+add_library(tessera_core STATIC ${TESSERA_SOURCES} ${TESSERA_EMBEDDED} ${TESSERA_EMBEDDED_SHADERS})
 target_include_directories(tessera_core PUBLIC src third_party/stduuid/include)
 target_link_libraries(tessera_core PUBLIC imgui_lib glad nlohmann_json::nlohmann_json stb)
 if(WIN32)

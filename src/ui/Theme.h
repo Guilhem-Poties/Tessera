@@ -39,6 +39,7 @@ inline constexpr ImU32 kClipMedia = IM_COL32(0x85, 0x0b, 0x0b, 255);
 inline constexpr ImU32 kClipGraph = IM_COL32(0x4c, 0x5f, 0x79, 255);
 inline constexpr ImU32 kClipGenerator = IM_COL32(0x73, 0x10, 0x75, 255);
 inline constexpr ImU32 kClipEffect = IM_COL32(0x42, 0x16, 0xde, 255);
+inline constexpr ImU32 kClipTransition = IM_COL32(0x0e, 0x7c, 0x86, 255);
 inline constexpr ImU32 kLoop = IM_COL32(0x25, 0xca, 0x77, 255);
 inline constexpr ImU32 kCue = IM_COL32(0x5e, 0xc8, 0xe5, 255);
 inline constexpr ImU32 kHold = IM_COL32(0xfb, 0xfc, 0xfc, 255);
@@ -59,14 +60,18 @@ inline constexpr float kIconButton = 24;
 // Node categories as the design groups them. NodeType.category values map
 // onto these: Filter and Mixer are Effects, Value is Variable, Output is Other.
 struct Category {
-    const char* group;   // "Media", "Generators", "Effects", "Variables", "Converters", "Other"
+    const char* group;   // one of kCategoryGroups
     const char* noun;    // "Media node", "Generator node"…
     ImU32 color;
     ImU32 text;          // header text on that colour
     const char* icon;
 };
 const Category& categoryOf(std::string_view nodeTypeCategory);
-inline constexpr const char* kCategoryGroups[] = {"Media", "Generators", "Effects", "Variables", "Converters", "Other"};
+// Library groups, in display order. The shader library's folders (Color,
+// Distortion…) each get a group of effect nodes.
+inline constexpr const char* kCategoryGroups[] = {"Media", "Generators", "Effects", "Color", "Distortion", "Stylise",
+                                                  "Glitch", "FX", "Processing", "Tools", "Blend", "Transitions",
+                                                  "Variables", "Converters", "Other"};
 
 ImU32 paramTypeColor(ParamType type);
 ImU32 withAlpha(ImU32 color, float alpha);

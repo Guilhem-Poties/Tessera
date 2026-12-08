@@ -218,6 +218,10 @@ bool Runtime::runShader(const Document& doc, const Uid& shaderUid, gl::Fbo& targ
         GLint l = prog->loc(d.name);
         switch (d.type) {
             case ParamType::Float: glUniform1f(l, toNumber(v)); break;
+            case ParamType::Time:
+                // Unlinked (no value): the graph time, or the clip time on the timeline.
+                glUniform1f(l, std::holds_alternative<std::monostate>(v) ? time : toNumber(v));
+                break;
             case ParamType::Choice: {
                 auto i = std::get_if<int>(&v);
                 glUniform1i(l, i ? *i : (int)toNumber(v));

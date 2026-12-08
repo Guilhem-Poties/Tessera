@@ -1,6 +1,9 @@
 #include "model/Builtins.h"
 
+#include "model/EmbeddedShaders.h"
 #include "model/ShaderFormat.h"
+
+#include <deque>
 
 namespace tessera {
 
@@ -216,7 +219,17 @@ const std::vector<BuiltinShader>& builtinShaders() {
         {"tessera://shaders/pixelate.tsh", &src::pixelate},
         {"tessera://shaders/mix.tsh", &src::mixer},
     };
-    return list;
+    // Then the shader library (assets/shaders), in path order.
+    static const std::vector<BuiltinShader> all = [] {
+        std::vector<BuiltinShader> l = list;
+        static std::deque<std::string> sources;   // stable addresses
+        for (const assets::EmbeddedShaderFile* f = assets::kShaderFiles; f->path; ++f) {
+            sources.emplace_back(reinterpret_cast<const char*>(f->data), f->size);
+            l.push_back({f->path, &sources.back()});
+        }
+        return l;
+    }();
+    return all;
 }
 
 const std::string* builtinShaderSource(const std::string& path) {

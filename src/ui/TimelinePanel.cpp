@@ -60,6 +60,7 @@ ImU32 clipColor(const App& app, const Clip& c, bool& effectClip) {
         case Kind::Graph: return color::kClipGraph;
         case Kind::Media: return color::kClipMedia;
         case Kind::Shader:
+            if (isTransitionShader(app.doc, c.sourceUid)) return color::kClipTransition;
             effectClip = isFilterShader(app.doc, c.sourceUid);
             return effectClip ? color::kClipEffect : color::kClipGenerator;
         default: return color::kField;
@@ -72,7 +73,9 @@ const char* clipIcon(const App& app, const Clip& c, bool effectClip) {
         case Kind::Graph: return icon::kWorkflow;
         case Kind::Media:
             return m.mediaKind(c.sourceUid) == Kind::Audio ? icon::kMusic : m.mediaKind(c.sourceUid) == Kind::Image ? icon::kImage : icon::kVideo;
-        default: return effectClip ? icon::kWandSparkles : icon::kSparkles;
+        default:
+            if (isTransitionShader(app.doc, c.sourceUid)) return icon::kChevronsLeftRight;
+            return effectClip ? icon::kWandSparkles : icon::kSparkles;
     }
 }
 
@@ -613,7 +616,8 @@ void drawTimeline(App& app) {
     }
 
     // Drop: graph, media or generator shader → content clip; filter shader →
-    // effect clip, or an Effect when dropped on a content clip.
+    // effect clip, or an Effect when dropped on a content clip; transition
+    // shader → transition clip (place it across the cut between two clips).
     if (ImGui::BeginDragDropTargetCustom(ImRect(a0, a1), ImGui::GetID("##tracksdrop"))) {
         Uid dropped = acceptUidPayload();
         if (!dropped.is_nil()) {
@@ -630,7 +634,9 @@ void drawTimeline(App& app) {
             for (const ClipRect& r : clipRects)
                 if (mouse.x >= r.min.x && mouse.x <= r.max.x && mouse.y >= r.min.y && mouse.y <= r.max.y) under = m.clips.find(r.uid);
             bool filter = kind == Kind::Shader && isFilterShader(doc, dropped);
-            bool underIsContent = under && !(m.kindOf(under->sourceUid) == Kind::Shader && isFilterShader(doc, under->sourceUid));
+            bool underIsContent = under && !(m.kindOf(under->sourceUid) == Kind::Shader &&
+                                             (isFilterShader(doc, under->sourceUid) || isTransitionShader(doc, under->sourceUid)));
+            bool transition = kind == Kind::Shader && isTransitionShader(doc, dropped);
             if (filter && underIsContent) {
                 Uid clip = under->uid;
                 ops::addEffect(doc, clip, dropped);
@@ -638,7 +644,7 @@ void drawTimeline(App& app) {
                 app.commit("Add effect");
             } else if (kind == Kind::Graph || kind == Kind::Media || kind == Kind::Shader) {
                 if (trackUid.is_nil()) trackUid = ops::addTrack(doc, ed.activeTimeline);
-                float duration = filter ? 4 : 8;
+                float duration = transition ? 1 : filter ? 4 : 8;
                 if (const Video* v = m.videos.find(dropped)) duration = std::max(1.0f, v->duration);
                 Uid clip = ops::addClip(doc, trackUid, dropped, t, duration);
                 if (clip.is_nil()) {

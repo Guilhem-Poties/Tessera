@@ -11,7 +11,10 @@
 
 namespace tessera {
 
-enum class ShaderRole { Generator, Filter, Mixer };
+// Generator: no texture input. Filter: one texture named `image`.
+// Transition: textures `from` and `to` plus a float `progress` (0 → 1).
+// Mixer: any other set of textures.
+enum class ShaderRole { Generator, Filter, Mixer, Transition };
 const char* toString(ShaderRole role);
 
 struct ShaderInfo {

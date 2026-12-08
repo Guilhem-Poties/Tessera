@@ -116,6 +116,11 @@ int LabelModule::drawWidget(const char* label, const ParamDecl&, Value& v, bool 
     return r;
 }
 
+int TimeModule::drawWidget(const char*, const ParamDecl& d, Value&, bool) const {
+    TextColored(color::kTextDim, d.linkable ? "Graph time (link to drive it)" : "Clip time");
+    return None;
+}
+
 int AnyModule::drawWidget(const char*, const ParamDecl&, Value&, bool) const {
     TextColored(color::kTextDim, "Not linked");
     return None;

@@ -1,0 +1,21 @@
+/* @tessera {
+  "label": "Shake", "category": "Distortion",
+  "description": "Random camera shake: zooms in slightly and jitters the image.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "magnitude", "type": "float", "default": 0, "min": 0, "max": 2},
+    {"name": "intensity", "type": "float", "default": 1, "min": 0, "max": 10},
+    {"name": "time", "type": "time"}
+  ]
+} */
+float rand(vec2 co){ return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
+
+vec4 render(vec2 uv){
+  float offset = 0.1 * magnitude;
+  float r1 = rand(vec2(magnitude, time));
+  float r2 = rand(vec2(1.0 - magnitude, time));
+  float phase = time * cos(time * intensity) + intensity * 6.2831853 * r1;
+  vec2 shift = offset * vec2(cos(phase) * r2, sin(phase) * r1);
+  return texture(image, (uv - 0.5) / (1.0 + offset) + 0.5 + shift);
+}
