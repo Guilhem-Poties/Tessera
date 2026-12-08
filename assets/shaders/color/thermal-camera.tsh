@@ -1,0 +1,31 @@
+/* @tessera {
+  "label": "Thermal Camera", "category": "Color",
+  "description": "False-colour thermal camera look: slightly blurred luminance mapped from black through blue and green to red.",
+  "credit": "by VIDVOX (ISF), partly adapted from coding-experiments.blogspot.com; ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"}
+  ]
+} */
+const vec3 PALETTE[9] = vec3[9](
+  vec3(0.0, 0.0, 0.0),    // black
+  vec3(0.272, 0.0, 0.4),  // deep purple
+  vec3(0.0, 0.0, 1.0),    // blue
+  vec3(0.0, 1.0, 1.0),    // cyan
+  vec3(0.0, 1.0, 0.0),    // green
+  vec3(0.0, 1.0, 0.0),    // green
+  vec3(1.0, 1.0, 0.0),    // yellow
+  vec3(1.0, 0.5, 0.0),    // orange
+  vec3(1.0, 0.0, 0.0));   // red
+
+vec4 render(vec2 uv){
+  // 3x3 box blur (the ISF vertex shader computed these neighbour coordinates)
+  vec2 d = 1.0 / RES;
+  vec4 sum = vec4(0.0);
+  for (int y = -1; y <= 1; y++)
+    for (int x = -1; x <= 1; x++)
+      sum += texture(image, clamp(uv + vec2(x, y) * d, 0.0, 1.0));
+  float lum = pow(clamp(luma(unpremul(sum / 9.0).rgb), 0.0, 1.0), 1.4);
+  float f = lum * 8.0;
+  int ix = int(min(floor(f), 7.0));
+  return vec4(mix(PALETTE[ix], PALETTE[ix + 1], f - float(ix)), 1.0);
+}

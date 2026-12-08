@@ -1,0 +1,34 @@
+/* @tessera {
+  "label": "Color Levels", "category": "Color",
+  "description": "Splits the image into six brightness bands and offsets the colour of each band; levels mode shows the bands as white with stepped alpha.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "minLevel", "type": "float", "default": 0.2, "min": 0, "max": 1},
+    {"name": "midLevel", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "maxLevel", "type": "float", "default": 0.8, "min": 0, "max": 1},
+    {"name": "offset1", "type": "color", "default": "#808080"},
+    {"name": "offset2", "type": "color", "default": "#808080"},
+    {"name": "offset3", "type": "color", "default": "#808080"},
+    {"name": "offset4", "type": "color", "default": "#808080"},
+    {"name": "offset5", "type": "color", "default": "#808080"},
+    {"name": "offset6", "type": "color", "default": "#808080"},
+    {"name": "levelsMode", "type": "bool", "default": false}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec4 p = texture(image, uv);
+  // ISF used (r+g+b)*a/3 on straight colour, i.e. the average of the premultiplied channels
+  float br = (p.r + p.g + p.b) / 3.0;
+  int band = br <= minLevel ? 0
+           : br <= 0.5 * (minLevel + midLevel) ? 1
+           : br <= midLevel ? 2
+           : br <= 0.5 * (midLevel + maxLevel) ? 3
+           : br <= maxLevel ? 4 : 5;
+  if (levelsMode) return vec4(vec3(float(band) / 5.0), float(band) / 5.0);
+  vec3 offs[6] = vec3[6](offset1, offset2, offset3, offset4, offset5, offset6);
+  vec4 c = unpremul(p);
+  // #808080 is the neutral offset (no change)
+  c.rgb = clamp(c.rgb + offs[band] - 128.0 / 255.0, 0.0, 1.0);
+  return premul(c);
+}

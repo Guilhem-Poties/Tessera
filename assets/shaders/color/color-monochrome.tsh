@@ -1,0 +1,16 @@
+/* @tessera {
+  "label": "Color Monochrome", "category": "Color",
+  "description": "Maps luminance onto a black, colour, white ramp for a tinted monochrome look.",
+  "credit": "by zoidberg (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "intensity", "type": "float", "default": 1, "min": 0, "max": 1},
+    {"name": "color", "type": "color", "default": "#99734d"}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec4 c = unpremul(texture(image, uv));
+  float l = luma(c.rgb);
+  vec3 mono = l >= 0.5 ? mix(color, vec3(1.0), l * 2.0 - 1.0) : color * (l * 2.0);
+  return premul(vec4(mix(c.rgb, mono, intensity), c.a));
+}

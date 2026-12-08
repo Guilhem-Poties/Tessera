@@ -1,0 +1,27 @@
+/* @tessera {
+  "label": "Corner Color Tint", "category": "Color",
+  "description": "Tints the corners of the image in different colours, keeping the original brightness.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "color1", "type": "color", "default": "#ff0000"},
+    {"name": "color2", "type": "color", "default": "#00ff00"},
+    {"name": "color3", "type": "color", "default": "#0000ff"},
+    {"name": "color4", "type": "color", "default": "#ffffff"},
+    {"name": "rotationAngle", "type": "float", "default": 0, "min": 0, "max": 1}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec4 c = unpremul(texture(image, uv));
+  // rotate the corner layout around the centre by a full turn over 0..1
+  float a = 6.28318530718 * rotationAngle;
+  float cs = cos(a), sn = sin(a);
+  vec2 d = uv - 0.5;
+  vec2 pt = vec2(cs * d.x - sn * d.y, sn * d.x + cs * d.y) + 0.5;
+  vec4 w = max(1.0 - vec4(distance(vec2(0.0, 0.0), pt), distance(vec2(1.0, 0.0), pt),
+                          distance(vec2(0.0, 1.0), pt), distance(vec2(1.0, 1.0), pt)), 0.0);
+  vec3 tint = (color1 * w.x + color2 * w.y + color3 * w.z + color4 * w.w) / max(w.x + w.y + w.z + w.w, 0.001);
+  float srcLum = (c.r + c.g + c.b) / 3.0;
+  float tintLum = max((tint.r + tint.g + tint.b) / 3.0, 0.001);
+  return premul(vec4(clamp(tint * (srcLum / tintLum), 0.0, 1.0), c.a));
+}

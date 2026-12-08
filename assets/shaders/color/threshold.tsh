@@ -1,0 +1,17 @@
+/* @tessera {
+  "label": "Threshold", "category": "Color",
+  "description": "Turns the image black and white around a luminance threshold, with optional soft edges.",
+  "credit": "ISF (uncredited), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "threshold", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "softness", "type": "float", "default": 0, "min": 0, "max": 0.2}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec3 c = unpremul(texture(image, uv)).rgb;
+  float l = dot(c, vec3(0.299, 0.587, 0.114));   // Rec. 601 weights, as in the ISF original
+  float t = softness <= 0.0 ? step(threshold, l)
+                            : smoothstep(threshold - softness, threshold + softness, l);
+  return vec4(vec3(t), 1.0);
+}
