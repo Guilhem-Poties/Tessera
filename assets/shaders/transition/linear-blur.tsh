@@ -1,0 +1,26 @@
+/* @tessera {
+  "label": "Linear Blur", "category": "Transition",
+  "description": "Crossfades through a box blur that is strongest halfway.",
+  "credit": "gre, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "intensity", "type": "float", "default": 0.1, "min": 0, "max": 1}
+  ]
+} */
+const int passes = 6;
+
+vec4 render(vec2 uv){
+  float disp = intensity * (0.5 - distance(0.5, progress));
+  if (disp == 0.0) return mix(texture(from, uv), texture(to, uv), progress);
+  vec4 c1 = vec4(0.0), c2 = vec4(0.0);
+  for (int xi = 0; xi < passes; xi++){
+    for (int yi = 0; yi < passes; yi++){
+      vec2 p = uv + disp * (vec2(xi, yi) / float(passes) - 0.5);
+      c1 += texture(from, p);
+      c2 += texture(to, p);
+    }
+  }
+  return mix(c1, c2, progress) / float(passes * passes);
+}

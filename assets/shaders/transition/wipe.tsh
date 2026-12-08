@@ -1,0 +1,19 @@
+/* @tessera {
+  "label": "Wipe", "category": "Transition",
+  "description": "Hard-edged wipe in any direction: angle 0 sweeps left to right, 0.25 bottom to top, 0.5 right to left, 0.75 top to bottom.",
+  "credit": "Combined from gl-transitions wipe effects (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "angle", "type": "float", "default": 0, "min": -1, "max": 1}
+  ]
+} */
+// angle: -1..1 maps to -360..360 degrees.
+vec4 render(vec2 uv){
+  float a = angle * 6.2831853;
+  // Projection on the wipe direction, normalised to [0, 1] across the frame
+  // (corners are at most sqrt(0.5) from the centre).
+  float d = dot(uv - 0.5, vec2(cos(a), sin(a))) * 0.70710678 + 0.5;
+  return d <= progress ? texture(to, uv) : texture(from, uv);
+}

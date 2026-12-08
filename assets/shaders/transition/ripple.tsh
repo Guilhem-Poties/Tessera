@@ -1,0 +1,21 @@
+/* @tessera {
+  "label": "Ripple", "category": "Transition",
+  "description": "Ripples the first image outwards from the centre while it fades into the next.",
+  "credit": "gre, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "amplitude", "type": "float", "default": 100, "min": 0, "max": 100},
+    {"name": "speed", "type": "float", "default": 50, "min": 0, "max": 100}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec2 dir = uv - 0.5;
+  float dist = length(dir);
+  vec2 offset = dir * (sin(progress * dist * amplitude - progress * speed) + 0.5) / 30.0;
+  // Eased in over the first 20% so progress 0 shows the first image unmoved
+  // (the original is already offset by dir / 60 at progress 0).
+  offset *= smoothstep(0.0, 0.2, progress);
+  return mix(texture(from, uv + offset), texture(to, uv), smoothstep(0.2, 1.0, progress));
+}

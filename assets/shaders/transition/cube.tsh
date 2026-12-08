@@ -1,0 +1,45 @@
+/* @tessera {
+  "label": "Cube", "category": "Transition",
+  "description": "Rotates a cube to bring in the next image, with a floor reflection.",
+  "credit": "gre, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "reflection", "type": "float", "default": 0.4, "min": 0, "max": 1},
+    {"name": "persp", "type": "float", "default": 0.7, "min": 0, "max": 1},
+    {"name": "unzoom", "type": "float", "default": 0.3, "min": 0, "max": 1},
+    {"name": "floating", "type": "float", "default": 3, "min": 0, "max": 10}
+  ]
+} */
+vec2 project(vec2 p){ return p * vec2(1.0, -1.2) + vec2(0.0, -floating / 100.0); }
+
+bool inBounds(vec2 p){ return all(lessThan(vec2(0.0), p)) && all(lessThan(p, vec2(1.0))); }
+
+// p: position, persp: perspective in [0, 1], center: x centre, 0 or 1.
+vec2 xskew(vec2 p, float persp, float center){
+  float x = mix(p.x, 1.0 - p.x, center);
+  float c = 0.5 - distance(center, 0.5);
+  float side = center < 0.5 ? 1.0 : -1.0;
+  return (vec2(x, (p.y - 0.5 * (1.0 - persp) * x) / (1.0 + (persp - 1.0) * x)) - vec2(c, 0.0))
+         * vec2(0.5 / distance(center, 0.5) * side, 1.0)
+         + vec2(center < 0.5 ? 0.0 : 1.0, 0.0);
+}
+
+vec4 render(vec2 uv){
+  float uz = unzoom * 2.0 * (0.5 - distance(0.5, progress));
+  vec2 p = -uz * 0.5 + (1.0 + uz) * uv;
+  vec2 fromP = xskew((p - vec2(progress, 0.0)) / vec2(max(1.0 - progress, 0.001), 1.0),
+                     1.0 - mix(progress, 0.0, persp), 0.0);
+  if (inBounds(fromP)) return texture(from, fromP);
+  vec2 toP = xskew(p / vec2(max(progress, 0.001), 1.0), mix(progress * progress, 1.0, persp), 1.0);
+  if (inBounds(toP)) return texture(to, toP);
+
+  // Black floor with the faces reflected in it.
+  vec3 c = vec3(0.0);
+  vec2 pf = project(fromP);
+  if (inBounds(pf)) c += texture(from, pf).rgb * reflection * (1.0 - pf.y);
+  vec2 pt = project(toP);
+  if (inBounds(pt)) c += texture(to, pt).rgb * reflection * (1.0 - pt.y);
+  return vec4(c, 1.0);
+}

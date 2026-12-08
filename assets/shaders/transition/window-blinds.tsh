@@ -1,0 +1,15 @@
+/* @tessera {
+  "label": "Window Blinds", "category": "Transition",
+  "description": "Crossfades in horizontal bands, every other band ahead of the rest.",
+  "credit": "Fabien Benetou, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1}
+  ]
+} */
+vec4 render(vec2 uv){
+  float even = 1.0 - mod(floor(uv.y * 100.0 * progress), 2.0);   // 1 on even bands
+  float t = progress * (1.0 + 0.5 * even);
+  return mix(texture(from, uv), texture(to, uv), mix(t, progress, smoothstep(0.8, 1.0, progress)));
+}

@@ -1,0 +1,18 @@
+/* @tessera {
+  "label": "Morph", "category": "Transition",
+  "description": "Crossfades while pushing both images along an offset taken from their colours.",
+  "credit": "paniq, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "strength", "type": "float", "default": 0.1, "min": 0, "max": 1}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec4 ca = texture(from, uv);
+  vec4 cb = texture(to, uv);
+  // ((c.rg + c.b) * 0.5) * 2 - 1, averaged over both images.
+  vec2 oc = ((ca.rg + ca.b + cb.rg + cb.b) * 0.5 - 1.0) * strength;
+  return mix(texture(from, uv + oc * progress), texture(to, uv - oc * (1.0 - progress)), progress);
+}

@@ -1,0 +1,36 @@
+/* @tessera {
+  "label": "Hexagonalize", "category": "Transition",
+  "description": "Breaks the image into growing hexagons, swaps, and resolves back.",
+  "credit": "Fernando Kuteken, hexagon maths from redblobgames.com, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "steps", "type": "float", "default": 50, "min": 0, "max": 100},
+    {"name": "horizontalHexagons", "type": "float", "default": 20, "min": 0, "max": 100}
+  ]
+} */
+const float SQRT3 = 1.7320508;
+
+// Centre of the hexagon containing `point`, in uv (axial coordinates, cube rounding).
+vec2 hexCenter(vec2 point, float size, float ratio){
+  point.y /= ratio;
+  point = (point - 0.5) / size;
+  vec3 h = vec3(SQRT3 / 3.0 * point.x - point.y / 3.0, 2.0 / 3.0 * point.y, 0.0);
+  h.z = -h.x - h.y;
+  vec3 r = floor(h + 0.5);
+  vec3 d = abs(r - h);
+  if (d.x > d.y && d.x > d.z) r.x = -r.y - r.z;
+  else if (d.y > d.z) r.y = -r.x - r.z;
+  float x = (SQRT3 * r.x + SQRT3 / 2.0 * r.y) * size + 0.5;
+  float y = 1.5 * r.y * size + 0.5;
+  return vec2(x, y * ratio);
+}
+
+vec4 render(vec2 uv){
+  float dist = 2.0 * min(progress, 1.0 - progress);
+  if (steps > 0.0) dist = ceil(dist * steps) / steps;
+  float size = SQRT3 / 3.0 * dist / max(horizontalHexagons, 0.001);
+  vec2 p = dist > 0.0 ? hexCenter(uv, size, RES.x / RES.y) : uv;
+  return mix(texture(from, p), texture(to, p), progress);
+}

@@ -1,0 +1,21 @@
+/* @tessera {
+  "label": "Swirl", "category": "Transition",
+  "description": "Twists both images into a whirlpool that peaks halfway while they crossfade.",
+  "credit": "Sergey Kosarevsky (linderdaum.com), ported by gre, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1}
+  ]
+} */
+const float Radius = 1.0;
+
+vec4 render(vec2 uv){
+  vec2 p = uv - 0.5;
+  float percent = max(Radius - length(p), 0.0) / Radius;
+  float a = 1.0 - abs(2.0 * progress - 1.0);   // 0 → 1 → 0
+  float theta = percent * percent * a * 8.0 * 3.14159;
+  float s = sin(theta), c = cos(theta);
+  p = vec2(dot(p, vec2(c, -s)), dot(p, vec2(s, c))) + 0.5;
+  return mix(texture(from, p), texture(to, p), progress);
+}
