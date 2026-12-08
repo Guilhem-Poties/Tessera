@@ -1,0 +1,32 @@
+/* @tessera {
+  "label": "Meta Image", "category": "Tools",
+  "description": "Tiles the frame with small copies of the image, each tinted by (or mixed with) the average colour of its cell.",
+  "credit": "by Toneburst (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "cellCountWidth", "type": "float", "default": 0.143, "min": 0, "max": 1},
+    {"name": "cellCountHeight", "type": "float", "default": 0.143, "min": 0, "max": 1},
+    {"name": "zoomTile", "type": "float", "default": 1, "min": 0, "max": 2},
+    {"name": "mixAmt", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "mode", "type": "choice", "options": ["Multiply", "Mix"], "default": "Multiply"}
+  ]
+} */
+vec4 render(vec2 uv){
+  // Cell size as a fraction of the frame (0.143 ≈ 7 cells across).
+  vec2 cell = max(vec2(cellCountWidth, cellCountHeight), vec2(0.001));
+  vec2 p0 = floor(uv / cell) * cell;   // bottom-left corner of this cell
+  vec2 p1 = p0 + cell;                 // top-right (clamped by the sampler)
+
+  // Average colour: corner, right, top and centre samples.
+  vec4 c00 = texture(image, p0);
+  vec4 avg = (c00 + 0.5 * texture(image, vec2(p1.x, p0.y))
+                  + 0.5 * texture(image, vec2(p0.x, p1.y))
+                  + texture(image, p0 + 0.5 * cell)) / 3.0;
+
+  // The little image in this cell, zoomed about its centre.
+  vec2 loc = ((uv - p0) / cell - 0.5) / max(zoomTile, 0.001) + 0.5;
+  vec4 little = (any(lessThan(loc, vec2(0.0))) || any(greaterThan(loc, vec2(1.0))))
+              ? vec4(0.0) : texture(image, loc);
+
+  return mode == 0 ? little * avg : mix(little, avg, mixAmt);
+}

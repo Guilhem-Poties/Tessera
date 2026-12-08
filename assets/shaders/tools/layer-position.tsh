@@ -1,0 +1,18 @@
+/* @tessera {
+  "label": "Layer Position", "category": "Tools",
+  "description": "Moves the image around the frame, optionally repeating it to fill the gaps.",
+  "credit": "ISF (uncredited), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "offsetX", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "offsetY", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "repeatImage", "type": "bool", "default": false}
+  ]
+} */
+vec4 render(vec2 uv){
+  // Offset 0.5 is centred; 0 / 1 push the image a full frame away.
+  vec2 p = uv + 1.0 - 2.0 * vec2(offsetX, offsetY);
+  if (repeatImage) p = fract(p);
+  bool inside = p.x >= 0.0 && p.x < 1.0 && p.y >= 0.0 && p.y <= 1.0;
+  return inside ? texture(image, p) : vec4(0.0);
+}
