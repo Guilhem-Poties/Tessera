@@ -1,0 +1,35 @@
+/* @tessera {
+  "label": "Noise Pixellate", "category": "Stylise",
+  "description": "Pixellates the image into cells, then dithers each cell with per-pixel noise.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "pixelCountWidth", "type": "float", "default": 0.192, "min": 0, "max": 1},
+    {"name": "pixelCountHeight", "type": "float", "default": 0.192, "min": 0, "max": 1},
+    {"name": "sigGain", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "mode", "type": "choice", "options": ["Multiply", "Threshold"], "default": "Threshold"}
+  ]
+} */
+float rand(vec2 co){ return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
+
+vec4 render(vec2 uv){
+  vec4 original = texture(image, uv);
+  // Cell counts across / down: the 0..1 inputs map back to the original whole-number range 2..200
+  // (default 0.192 -> 40).
+  vec2 cell = 1.0 / round(mix(vec2(2.0), vec2(200.0), vec2(pixelCountWidth, pixelCountHeight)));
+  vec2 lo = floor(uv / cell) * cell;
+  vec2 hi = min(ceil(uv / cell) * cell, 1.0);
+
+  // Average cell colour: corner, the two adjacent corners and a centre sample.
+  vec3 c11 = unpremul(texture(image, lo)).rgb;
+  vec3 c21 = unpremul(texture(image, vec2(hi.x, lo.y))).rgb;
+  vec3 c12 = unpremul(texture(image, vec2(lo.x, hi.y))).rgb;
+  vec3 cc  = unpremul(texture(image, vec2(lo.x, hi.y) + cell * 0.5)).rgb;
+  vec3 avg = (c11 + 0.5 * (c21 + c12) + cc) / 3.0;
+
+  float thresh = (avg.r + avg.g + avg.b) * original.a / 3.0;
+  float n = rand(uv + thresh);
+  vec3 rgb = mode == 0 ? avg * min((1.0 + sigGain) * n, 1.0)
+                       : (thresh > n / (1.0 + sigGain) ? avg : vec3(0.0));
+  return premul(vec4(rgb, original.a));
+}

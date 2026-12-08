@@ -1,0 +1,21 @@
+/* @tessera {
+  "label": "Sharpen Luminance", "category": "Stylise",
+  "description": "Sharpens the image by scaling its colour with the local luminance contrast.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "intensity", "type": "float", "default": 1, "min": 0, "max": 2}
+  ]
+} */
+float gray(vec4 c){ c = unpremul(c); return (c.r + c.g + c.b) / 3.0; }
+
+vec4 render(vec2 uv){
+  vec4 color = texture(image, uv);
+  float lap = 8.0 * gray(color)
+            - gray(textureOffset(image, uv, ivec2(-1,  0))) - gray(textureOffset(image, uv, ivec2(1,  0)))
+            - gray(textureOffset(image, uv, ivec2( 0,  1))) - gray(textureOffset(image, uv, ivec2(0, -1)))
+            - gray(textureOffset(image, uv, ivec2(-1,  1))) - gray(textureOffset(image, uv, ivec2(1,  1)))
+            - gray(textureOffset(image, uv, ivec2(-1, -1))) - gray(textureOffset(image, uv, ivec2(1, -1)));
+  // Scaling premultiplied colour = scaling straight colour; clamp to [0, alpha] like an 8-bit straight output.
+  return vec4(clamp(color.rgb * (1.0 + intensity * lap), 0.0, color.a), color.a);
+}

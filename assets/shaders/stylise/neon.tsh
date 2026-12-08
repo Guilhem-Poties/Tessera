@@ -1,0 +1,41 @@
+/* @tessera {
+  "label": "Neon", "category": "Stylise",
+  "description": "Glowing neon outlines: edge detection plus radial light rays, tinted with one colour.",
+  "credit": "by VIDVOX (ISF, adapted from ofxPostProcessing's GodRaysPass), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "intensity", "type": "float", "default": 5, "min": 0, "max": 10},
+    {"name": "gain", "type": "float", "default": 1, "min": 0, "max": 1},
+    {"name": "neonColor", "type": "color", "default": "#ff66a3"}
+  ]
+} */
+float gray(vec4 c){ c = unpremul(c); return (c.r + c.g + c.b) / 3.0; }
+
+vec4 render(vec2 uv){
+  vec4 color = texture(image, uv);
+
+  // Edges (Prewitt).
+  float l  = gray(textureOffset(image, uv, ivec2(-1,  0)));
+  float r  = gray(textureOffset(image, uv, ivec2( 1,  0)));
+  float a  = gray(textureOffset(image, uv, ivec2( 0,  1)));
+  float b  = gray(textureOffset(image, uv, ivec2( 0, -1)));
+  float la = gray(textureOffset(image, uv, ivec2(-1,  1)));
+  float ra = gray(textureOffset(image, uv, ivec2( 1,  1)));
+  float lb = gray(textureOffset(image, uv, ivec2(-1, -1)));
+  float rb = gray(textureOffset(image, uv, ivec2( 1, -1)));
+  float gx = ra + r + rb - la - l - lb;
+  float gy = la + a + ra - lb - b - rb;
+  float bright = sqrt(gx * gx + gy * gy);
+  float edge = bright < 0.01 ? 0.0 : gray(color) * bright * intensity;
+
+  // Light rays: 30 samples marching halfway towards the centre.
+  const int N = 30;
+  vec2 delta = (uv - 0.5) * (0.5 / float(N));
+  vec3 rays = color.rgb;
+  for (int i = 1; i <= N; i++) rays += 6.0 * texture(image, uv - float(i) * delta).rgb;
+  rays *= (0.1 / float(N)) * gain;
+  float p = dot(rays, vec3(0.59, 0.3, 0.11));
+
+  float g = edge + p;
+  return premul(clamp(vec4(g * neonColor, g), 0.0, 1.0));
+}

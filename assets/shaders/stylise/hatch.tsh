@@ -1,0 +1,64 @@
+/* @tessera {
+  "label": "Hatch", "category": "Stylise",
+  "description": "Pen-and-ink cross-hatching: stroke layers at different angles build up in darker areas.",
+  "credit": "Custom ISF Shader, ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "strokeScale", "type": "float", "default": 6, "min": 1, "max": 20},
+    {"name": "strokeWeight", "type": "float", "default": 0.35, "min": 0.05, "max": 0.9},
+    {"name": "numLayers", "type": "float", "default": 4, "min": 1, "max": 6},
+    {"name": "contrast", "type": "float", "default": 1.4, "min": 0.5, "max": 3},
+    {"name": "brightness", "type": "float", "default": 0, "min": -0.5, "max": 0.5},
+    {"name": "invert", "type": "bool", "default": false},
+    {"name": "edgeInfluence", "type": "float", "default": 0.3, "min": 0, "max": 1},
+    {"name": "jitter", "type": "float", "default": 0.15, "min": 0, "max": 1}
+  ]
+} */
+float lumaAt(vec2 p){ return luma(unpremul(texture(image, p)).rgb); }
+
+// Sobel-like luminance gradient, sampled d away from uv.
+vec2 gradient(vec2 uv, vec2 d){
+  float tl = lumaAt(uv + vec2(-d.x,  d.y)), t = lumaAt(uv + vec2(0.0,  d.y)), tr = lumaAt(uv + vec2(d.x,  d.y));
+  float l  = lumaAt(uv + vec2(-d.x, 0.0)),                                  r  = lumaAt(uv + vec2(d.x, 0.0));
+  float bl = lumaAt(uv + vec2(-d.x, -d.y)), b = lumaAt(uv + vec2(0.0, -d.y)), br = lumaAt(uv + vec2(d.x, -d.y));
+  return vec2(-tl - 2.0 * l - bl + tr + 2.0 * r + br,
+              -tl - 2.0 * t - tr + bl + 2.0 * b + br);
+}
+
+// Ink (1) / paper (0) for one layer of parallel strokes at the given angle.
+// Note: the original also offset the rotated x coordinate by a per-cell random "jitter", but the
+// stripes only depend on y, so that offset never changed the picture; it is left out here.
+float hatchLine(vec2 p, float angle){
+  float coord = (p.x * sin(angle) + p.y * cos(angle)) * strokeScale;
+  float stripe = fract(coord);
+  float aa = max(fwidth(coord), 0.01);   // anti-aliasing width adapted to the pixel size
+  float hw = strokeWeight * 0.5;
+  float line = smoothstep(0.0, hw + aa, stripe) * (1.0 - smoothstep(1.0 - hw - aa, 1.0, stripe));
+  return 1.0 - line;
+}
+
+vec4 render(vec2 uv){
+  vec4 col = unpremul(texture(image, uv));
+  float darkness = 1.0 - clamp((luma(col.rgb) + brightness - 0.5) * contrast + 0.5, 0.0, 1.0);
+
+  vec2 grad = gradient(uv, 2.0 / RES);
+  float edgeStrength = length(grad);
+  float edgeAngle = edgeStrength > 0.0 ? atan(grad.y, grad.x) : 0.0;
+  float angleOffset = edgeInfluence * edgeAngle * edgeStrength * 2.0;
+
+  vec2 p = gl_FragCoord.xy / RES.y;   // aspect-correct stroke space
+  // Classic cross-hatch angles: 45, -45, 0, 90, 30, -60 degrees.
+  const float angles[6] = float[6](0.7854, -0.7854, 0.0, 1.5708, 0.5236, -1.0472);
+  int layers = int(numLayers);
+  float layerStep = 1.0 / numLayers;
+  float ink = 0.0;
+  for (int i = 0; i < 6; i++){
+    if (i >= layers) break;
+    // Each layer fades in once the darkness passes its threshold (strength is 0 below it).
+    float threshold = float(i) * layerStep;
+    float strength = smoothstep(threshold, threshold + layerStep, darkness);
+    ink = max(ink, hatchLine(p, angles[i] + angleOffset) * strength);
+  }
+  float result = invert ? ink : 1.0 - ink;   // white paper, black ink
+  return premul(vec4(vec3(result), col.a));
+}
