@@ -1,0 +1,34 @@
+/* @tessera {
+  "label": "Collage", "category": "Processing",
+  "description": "Cuts the image into a grid and shuffles the cells at random, optionally flipping them.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "seed", "type": "float", "default": 0.5, "min": 0.01, "max": 1},
+    {"name": "gridSizeWidth", "type": "float", "default": 0.143, "min": 0, "max": 1},
+    {"name": "gridSizeHeight", "type": "float", "default": 0.143, "min": 0, "max": 1},
+    {"name": "allowFlipsH", "type": "bool", "default": true},
+    {"name": "allowFlipsV", "type": "bool", "default": false}
+  ]
+} */
+float rand(vec2 co){ return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
+
+vec4 render(vec2 uv){
+  // gridSize 0..1 maps back to the original 1..50 whole cells (columns, rows).
+  vec2 cells = floor(mix(vec2(1.0), vec2(50.0), vec2(gridSizeWidth, gridSizeHeight)) + 0.5);
+  vec2 cellSize = 1.0 / cells;
+  float count = cells.x * cells.y;
+
+  // ID of this cell, then a random cell to take the picture from.
+  vec2 cell = floor(uv * cells);
+  float region = cells.y * cell.x + cell.y;
+  float t = floor(count * rand(vec2(region / count, seed)));
+  float tx = floor((t + 0.5) / cells.y);
+  vec2 target = vec2(tx, t - tx * cells.y);
+  vec2 xy = uv + (target - cell) * cellSize;
+
+  // Randomly mirror the whole lookup (same coin for both axes, as in the original).
+  float flip = float(rand(vec2(t, seed)) > 0.5);
+  xy = mix(xy, 1.0 - xy, vec2(allowFlipsH, allowFlipsV) * flip);
+  return texture(image, xy);
+}
