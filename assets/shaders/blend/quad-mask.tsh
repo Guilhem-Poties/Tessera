@@ -1,0 +1,41 @@
+/* @tessera {
+  "label": "Quad Mask", "category": "Blend",
+  "description": "Masks the image to the quadrilateral pt1-pt2-pt3-pt4 (or outside it when inverted).",
+  "credit": "ISF (no credit in source), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "pt1X", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "pt1Y", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "pt2X", "type": "float", "default": 1, "min": 0, "max": 1},
+    {"name": "pt2Y", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "pt3X", "type": "float", "default": 1, "min": 0, "max": 1},
+    {"name": "pt3Y", "type": "float", "default": 1, "min": 0, "max": 1},
+    {"name": "pt4X", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "pt4Y", "type": "float", "default": 1, "min": 0, "max": 1},
+    {"name": "invertMask", "type": "bool", "default": false},
+    {"name": "maskApplyMode", "type": "choice", "options": ["Apply Mask", "Set Alpha", "Show Mask"], "default": "Apply Mask"}
+  ]
+} */
+
+// Which side of the line a-b the point p lies on (2D cross product).
+float edgeSide(vec2 p, vec2 a, vec2 b){
+  return (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y);
+}
+
+bool inTriangle(vec2 p, vec2 v1, vec2 v2, vec2 v3){
+  bool b1 = edgeSide(p, v1, v2) < 0.0;
+  bool b2 = edgeSide(p, v2, v3) < 0.0;
+  bool b3 = edgeSide(p, v3, v1) < 0.0;
+  // A triangle collapsed to a single point would otherwise contain everything.
+  return b1 == b2 && b2 == b3 && (v1 != v2 || v2 != v3);
+}
+
+vec4 render(vec2 uv){
+  vec2 p1 = vec2(pt1X, pt1Y), p2 = vec2(pt2X, pt2Y), p3 = vec2(pt3X, pt3Y), p4 = vec2(pt4X, pt4Y);
+  bool inside = inTriangle(uv, p1, p2, p3) || inTriangle(uv, p1, p4, p3);
+  float m = float(inside != invertMask);
+  // Show Mask: white inside, transparent outside. Apply Mask and Set Alpha are
+  // the same in a premultiplied pipeline: alpha 0 also clears the colour.
+  if (maskApplyMode == 2) return vec4(m);
+  return texture(image, uv) * m;
+}

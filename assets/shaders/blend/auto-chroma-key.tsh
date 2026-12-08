@@ -1,0 +1,141 @@
+/* @tessera {
+  "label": "Auto Chroma Key", "category": "Blend",
+  "description": "Chroma key that detects the background colour automatically and removes it, with spill suppression.",
+  "credit": "ISF Shader, ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "detectMode", "type": "choice", "options": ["Edge Sampling", "Grid Sampling", "Corners Only"], "default": "Edge Sampling"},
+    {"name": "tolerance", "type": "float", "default": 0.4, "min": 0, "max": 1},
+    {"name": "softness", "type": "float", "default": 0.1, "min": 0, "max": 0.5},
+    {"name": "spillSuppression", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "keyMode", "type": "choice", "options": ["Chroma Distance", "Hue Based", "Color Difference"], "default": "Chroma Distance"},
+    {"name": "showMask", "type": "bool", "default": false},
+    {"name": "showDetectedColor", "type": "bool", "default": false},
+    {"name": "invertMask", "type": "bool", "default": false}
+  ]
+} */
+
+// Straight-alpha colour of the input at p.
+vec3 sampleRGB(vec2 p){ return unpremul(texture(image, p)).rgb; }
+
+// HSL saturation only (all the detectors need).
+float hslSat(vec3 c){
+  float hi = max(max(c.r, c.g), c.b), lo = min(min(c.r, c.g), c.b);
+  float d = hi - lo;
+  if (d <= 0.0) return 0.0;
+  return d / ((hi + lo) > 1.0 ? 2.0 - hi - lo : hi + lo);
+}
+
+vec3 rgb2hsl(vec3 c){
+  float hi = max(max(c.r, c.g), c.b), lo = min(min(c.r, c.g), c.b);
+  float l = (hi + lo) * 0.5;
+  if (hi == lo) return vec3(0.0, 0.0, l);
+  float d = hi - lo;
+  float s = l > 0.5 ? d / (2.0 - hi - lo) : d / (hi + lo);
+  float h;
+  if (hi == c.r)      h = (c.g - c.b) / d + (c.g < c.b ? 6.0 : 0.0);
+  else if (hi == c.g) h = (c.b - c.r) / d + 2.0;
+  else                h = (c.r - c.g) / d + 4.0;
+  return vec3(h / 6.0, s, l);
+}
+
+// Saturation-weighted average: chroma backgrounds are saturated.
+// acc = (weighted sum rgb, weight), tot = (plain sum rgb, count)
+void accumulate(vec3 c, inout vec4 acc, inout vec4 tot){
+  float w = smoothstep(0.2, 0.6, hslSat(c));
+  acc += vec4(c * w, w);
+  tot += vec4(c, 1.0);
+}
+
+// 24 samples along each of the 4 edges; prefer saturated samples, else average.
+vec3 detectFromEdges(){
+  vec4 acc = vec4(0.0), tot = vec4(0.0);
+  for (int i = 0; i < 24; i++){
+    float t = (float(i) + 0.5) / 24.0;
+    accumulate(sampleRGB(vec2(t, 0.02)), acc, tot);
+    accumulate(sampleRGB(vec2(t, 0.98)), acc, tot);
+    accumulate(sampleRGB(vec2(0.02, t)), acc, tot);
+    accumulate(sampleRGB(vec2(0.98, t)), acc, tot);
+  }
+  return acc.w > 10.0 ? acc.rgb / acc.w : tot.rgb / tot.w;
+}
+
+// 8x8 grid over the whole image.
+vec3 detectFromGrid(){
+  vec4 acc = vec4(0.0), tot = vec4(0.0);
+  for (int y = 0; y < 8; y++)
+    for (int x = 0; x < 8; x++)
+      accumulate(sampleRGB((vec2(float(x), float(y)) + 0.5) / 8.0), acc, tot);
+  return acc.w > 5.0 ? acc.rgb / acc.w : tot.rgb / tot.w;
+}
+
+// Corners and mid-edges (fastest, good for clean backgrounds).
+vec3 detectFromCorners(){
+  const vec2 P[8] = vec2[8](vec2(0.03, 0.03), vec2(0.97, 0.03), vec2(0.03, 0.97), vec2(0.97, 0.97),
+                            vec2(0.5, 0.03), vec2(0.5, 0.97), vec2(0.03, 0.5), vec2(0.97, 0.5));
+  vec4 acc = vec4(0.0);
+  for (int i = 0; i < 8; i++){
+    vec3 c = sampleRGB(P[i]);
+    float w = 0.5 + smoothstep(0.15, 0.5, hslSat(c));
+    acc += vec4(c * w, w);
+  }
+  return acc.rgb / acc.w;
+}
+
+// smoothstep(c - s, c + s, x) that stays defined when s == 0 (hard edge).
+float softStep(float c, float s, float x){
+  s = max(s, 1e-5);
+  return smoothstep(c - s, c + s, x);
+}
+
+float chromaDistanceKey(vec3 px, vec3 key){
+  float dist = distance(px.rb - px.g, key.rb - key.g);
+  return softStep(tolerance, softness, dist);
+}
+
+float hueBasedKey(vec3 px, vec3 key){
+  vec3 p = rgb2hsl(px), k = rgb2hsl(key);
+  float hueDiff = abs(p.x - k.x);
+  hueDiff = min(hueDiff, 1.0 - hueDiff);
+  float diff = hueDiff * 2.0 + abs(p.y - k.y) * 0.5;
+  return mix(1.0, softStep(tolerance * 0.5, softness, diff), smoothstep(0.1, 0.3, p.y));
+}
+
+float colorDifferenceKey(vec3 px, vec3 key){
+  bool isGreen = key.g > key.b;
+  float diff    = isGreen ? px.g - max(px.r, px.b)   : px.b - max(px.r, px.g);
+  float keyDiff = isGreen ? key.g - max(key.r, key.b) : key.b - max(key.r, key.g);
+  keyDiff = max(keyDiff, 0.1);
+  return 1.0 - softStep(tolerance * keyDiff, softness * keyDiff, diff);
+}
+
+// Pull the key channel down to the max of the other two, pushing a quarter
+// of the removed amount into each of the others.
+vec3 suppressSpill(vec3 px, vec3 key){
+  vec3 res = px;
+  if (key.g > key.b && key.g > key.r){
+    float s = max(0.0, px.g - max(px.r, px.b)) * spillSuppression;
+    res += vec3(0.25, -1.0, 0.25) * s;
+  } else if (key.b > key.g && key.b > key.r){
+    float s = max(0.0, px.b - max(px.r, px.g)) * spillSuppression;
+    res += vec3(0.25, 0.25, -1.0) * s;
+  }
+  return clamp(res, 0.0, 1.0);
+}
+
+vec4 render(vec2 uv){
+  vec3 key = detectMode == 0 ? detectFromEdges()
+           : detectMode == 1 ? detectFromGrid()
+           : detectFromCorners();
+
+  if (showDetectedColor && uv.x < 0.1 && uv.y > 0.9) return vec4(key, 1.0);
+
+  vec4 px = unpremul(texture(image, uv));
+  float mask = keyMode == 0 ? chromaDistanceKey(px.rgb, key)
+             : keyMode == 1 ? hueBasedKey(px.rgb, key)
+             : colorDifferenceKey(px.rgb, key);
+  if (invertMask) mask = 1.0 - mask;
+
+  if (showMask) return vec4(vec3(mask), 1.0);
+  return premul(vec4(suppressSpill(px.rgb, key), px.a * mask));
+}
