@@ -1,0 +1,18 @@
+/* @tessera {
+  "label": "Color Test Grid", "category": "Generator",
+  "description": "A grid of cells whose hues step through the colour wheel.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "gridCols", "type": "float", "default": 16, "min": 1, "max": 32},
+    {"name": "gridRows", "type": "float", "default": 9, "min": 1, "max": 32},
+    {"name": "colorShift", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "colorRange", "type": "float", "default": 1, "min": 0, "max": 1}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec2 grid = uv * vec2(gridCols, gridRows);
+  // cell index, numbered column by column, normalised to 0..1
+  float idx = floor(grid.x) + gridCols * floor(mod(grid.y, gridRows));
+  float hue = idx / max(gridCols * gridRows - 1.0, 1e-4);
+  return vec4(hsv2rgb(vec3(mod(hue * colorRange + colorShift, 1.0), 1.0, 1.0)), 1.0);
+}

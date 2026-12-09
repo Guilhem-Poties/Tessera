@@ -23,6 +23,21 @@ const Category& categoryOf(std::string_view c) {
     static const Category variable{"Variables", "Variable node", IM_COL32(0xfa, 0xfe, 0x18, 255), color::kTextOnLight, icon::kVariable};
     static const Category converter{"Converters", "Converter node", IM_COL32(0x26, 0xdc, 0x2c, 255), color::kTextOnLight, icon::kArrowRightLeft};
     static const Category other{"Other", "Node", IM_COL32(0x24, 0x24, 0x24, 255), color::kText, icon::kMonitor};
+    static const Category transition{"Transitions", "Transition node", color::kClipTransition, color::kText, icon::kChevronsLeftRight};
+    // Effect folders of the shader library: one group each, styled as effects.
+    static const Category folders[] = {
+        {"Color", "Effect node", effect.color, effect.text, effect.icon},
+        {"Distortion", "Effect node", effect.color, effect.text, effect.icon},
+        {"Stylise", "Effect node", effect.color, effect.text, effect.icon},
+        {"Glitch", "Effect node", effect.color, effect.text, effect.icon},
+        {"FX", "Effect node", effect.color, effect.text, effect.icon},
+        {"Processing", "Effect node", effect.color, effect.text, effect.icon},
+        {"Tools", "Effect node", effect.color, effect.text, effect.icon},
+        {"Blend", "Effect node", effect.color, effect.text, effect.icon},
+    };
+    for (const Category& f : folders)
+        if (c == f.group) return f;
+    if (c == "Transition") return transition;
     if (c == "Media") return media;
     if (c == "Generator") return generator;
     if (c == "Filter" || c == "Mixer" || c == "Effect") return effect;
@@ -39,6 +54,7 @@ ImU32 paramTypeColor(ParamType t) {
         case ParamType::Color: return IM_COL32(0xd5, 0xab, 0x70, 255);
         case ParamType::ColorList: return IM_COL32(0xda, 0xfb, 0x32, 255);   // "List" in the design
         case ParamType::Texture: return IM_COL32(0xd6, 0x7f, 0x7f, 255);
+        case ParamType::Time: return IM_COL32(0x7f, 0xc8, 0xd6, 255);
         default: return color::kPort;                                        // any, label
     }
 }

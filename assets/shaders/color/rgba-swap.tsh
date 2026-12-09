@@ -1,0 +1,20 @@
+/* @tessera {
+  "label": "RGBA Swap", "category": "Color",
+  "description": "Rebuilds each output channel from any input channel or the average brightness.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "redInput", "type": "choice", "options": ["R", "G", "B", "A", "Average"], "default": "R"},
+    {"name": "greenInput", "type": "choice", "options": ["R", "G", "B", "A", "Average"], "default": "G"},
+    {"name": "blueInput", "type": "choice", "options": ["R", "G", "B", "A", "Average"], "default": "B"},
+    {"name": "alphaInput", "type": "choice", "options": ["R", "G", "B", "A", "Average"], "default": "A"}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec4 p = texture(image, uv);
+  vec4 c = unpremul(p);
+  // ISF's average was (r+g+b)*a/3 on straight colour = the premultiplied average
+  float ch[5] = float[5](c.r, c.g, c.b, c.a, (p.r + p.g + p.b) / 3.0);
+  return premul(vec4(ch[clamp(redInput, 0, 4)], ch[clamp(greenInput, 0, 4)],
+                     ch[clamp(blueInput, 0, 4)], ch[clamp(alphaInput, 0, 4)]));
+}

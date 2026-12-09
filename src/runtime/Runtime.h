@@ -122,7 +122,7 @@ private:
     FusionPlan& fusionPlan(const Document& doc, const Uid& graphUid, const std::vector<Uid>& order,
                                  const std::unordered_map<Uid, const Link*>& incoming);
     void runFused(const Document& doc, FusedGroup& group, gl::Fbo& target, float time, const Settings& rootInputs);
-    void setInput(Program& prog, const std::string& uniform, const ParamDecl& d, const LiveValue& v, int& unit);
+    void setInput(Program& prog, const std::string& uniform, const ParamDecl& d, const LiveValue& v, int& unit, float time);
 
     void evaluateNode(const Document& doc, const Uid& nodeUid, float time, int w, int h,
                       const std::unordered_map<Uid, const Link*>& incoming, TexRef& result);

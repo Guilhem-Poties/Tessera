@@ -1,0 +1,40 @@
+/* @tessera {
+  "label": "Dot Screen", "category": "Stylise",
+  "description": "Halftone dot screen: sharpens the image and thresholds it against a rotated dot grid.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "sharpness", "type": "float", "default": 1, "min": 0, "max": 10},
+    {"name": "angle", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "scale", "type": "float", "default": 1, "min": 0, "max": 2},
+    {"name": "colorize", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "centerX", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "centerY", "type": "float", "default": 0.5, "min": 0, "max": 1}
+  ]
+} */
+float gray(vec4 c){ c = unpremul(c); return (c.r + c.g + c.b) / 3.0; }
+
+// Sum of the grey levels of the 8 neighbouring pixels.
+float neighbours(vec2 uv){
+  return gray(textureOffset(image, uv, ivec2(-1,  0))) + gray(textureOffset(image, uv, ivec2(1,  0)))
+       + gray(textureOffset(image, uv, ivec2( 0,  1))) + gray(textureOffset(image, uv, ivec2(0, -1)))
+       + gray(textureOffset(image, uv, ivec2(-1,  1))) + gray(textureOffset(image, uv, ivec2(1,  1)))
+       + gray(textureOffset(image, uv, ivec2(-1, -1))) + gray(textureOffset(image, uv, ivec2(1, -1)));
+}
+
+float pattern(vec2 uv){
+  float a = angle * 6.28318530718;
+  float s = sin(a), c = cos(a);
+  vec2 t = (uv - vec2(centerX, centerY)) * RES;
+  vec2 p = vec2(c * t.x - s * t.y, s * t.x + c * t.y) * max(scale, 0.001);
+  return sin(p.x) * sin(p.y) * 4.0;
+}
+
+vec4 render(vec2 uv){
+  vec4 color = unpremul(texture(image, uv));
+  float avg = (color.r + color.g + color.b) / 3.0;
+  float sharp = avg + sharpness * (8.0 * avg - neighbours(uv));
+  vec4 final = vec4(vec3(sharp * 10.0 - 5.0 + pattern(uv)), color.a);
+  final = mix(color * final, final, 1.0 - colorize);
+  return premul(clamp(final, 0.0, 1.0));
+}

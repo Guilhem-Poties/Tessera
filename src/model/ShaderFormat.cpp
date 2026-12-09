@@ -14,6 +14,7 @@ const char* toString(ShaderRole role) {
         case ShaderRole::Generator: return "Generator";
         case ShaderRole::Filter: return "Filter";
         case ShaderRole::Mixer: return "Mixer";
+        case ShaderRole::Transition: return "Transition";
     }
     return "Generator";
 }
@@ -59,7 +60,7 @@ ShaderInfo parseTsh(const std::string& src) {
 
     info.label = header.value("label", std::string("Untitled shader"));
     int textures = 0;
-    bool hasImage = false;
+    bool hasImage = false, hasFrom = false, hasTo = false, hasProgress = false;
     if (header.contains("inputs")) {
         for (const json& in : header["inputs"]) {
             ParamDecl d;
@@ -93,13 +94,17 @@ ShaderInfo parseTsh(const std::string& src) {
             if (d.type == ParamType::Texture) {
                 ++textures;
                 if (d.name == "image") hasImage = true;
+                if (d.name == "from") hasFrom = true;
+                if (d.name == "to") hasTo = true;
             }
+            if (d.type == ParamType::Float && d.name == "progress") hasProgress = true;
             info.inputs.push_back(std::move(d));
         }
     }
 
     if (textures == 0) info.role = ShaderRole::Generator;
     else if (textures == 1 && hasImage) info.role = ShaderRole::Filter;
+    else if (textures == 2 && hasFrom && hasTo && hasProgress) info.role = ShaderRole::Transition;
     else info.role = ShaderRole::Mixer;
     info.category = header.value("category", std::string(toString(info.role)));
 
@@ -132,6 +137,11 @@ vec3 hsv2rgb(vec3 c){
   vec3 p = abs(fract(c.xxx + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
   return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
 }
+// Tessera textures are premultiplied: unpremul() before colour maths that
+// expects straight alpha, premul() on the way out.
+vec4 unpremul(vec4 c){ return c.a > 0.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0); }
+vec4 premul(vec4 c){ return vec4(c.rgb * c.a, c.a); }
+float luma(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 rgb2hsv(vec3 c){
   vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
   vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));

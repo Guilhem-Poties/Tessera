@@ -1,0 +1,29 @@
+/* @tessera {
+  "label": "Stripes Combined", "category": "Generator",
+  "description": "Angled two-colour stripes that blend from hard edges to a smooth triangle ramp.",
+  "credit": "Music Graphic (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "color1", "type": "color", "default": "#ffffff"},
+    {"name": "color2", "type": "color", "default": "#000000"},
+    {"name": "stripeCount", "type": "float", "default": 8, "min": 2, "max": 24},
+    {"name": "offset", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "blend", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "angle", "type": "float", "default": 0, "min": -1, "max": 1},
+    {"name": "splitSize", "type": "float", "default": 0.5, "min": 0, "max": 1}
+  ]
+} */
+const float PI = 3.14159265359;
+
+vec4 render(vec2 uv){
+  vec2 p = uv - 0.5;
+  float a = angle * PI;
+  float x = p.x * cos(a) - p.y * sin(a) + 0.5;
+  float pos = fract(x * stripeCount + offset);       // position in the stripe cycle
+
+  // triangle ramp: 0 -> 1 over [0, splitSize], 1 -> 0 over [splitSize, 1]
+  float ramp = pos < splitSize ? pos / max(splitSize, 0.001) : (1.0 - pos) / max(1.0 - splitSize, 0.001);
+  float shaped = clamp(ramp, 0.0, 1.0);
+  // blend 0: hard edge, 1: smooth ramp
+  float t = mix(step(0.5, shaped), shaped, blend);
+  return vec4(mix(color2, color1, t), 1.0);
+}

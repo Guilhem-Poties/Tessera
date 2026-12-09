@@ -1,0 +1,16 @@
+/* @tessera {
+  "label": "Simple Zoom", "category": "Transition",
+  "description": "Zooms into the first image, then fades to the next.",
+  "credit": "0gust1, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "zoomQuickness", "type": "float", "default": 0.8, "min": 0, "max": 1}
+  ]
+} */
+vec4 render(vec2 uv){
+  float nQuick = clamp(zoomQuickness, 0.2, 1.0);
+  vec2 zoomed = 0.5 + (uv - 0.5) * (1.0 - smoothstep(0.0, nQuick, progress));
+  return mix(texture(from, zoomed), texture(to, uv), smoothstep(nQuick - 0.2, 1.0, progress));
+}

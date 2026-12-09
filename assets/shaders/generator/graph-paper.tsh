@@ -1,0 +1,28 @@
+/* @tessera {
+  "label": "Graph Paper", "category": "Generator",
+  "description": "Graph paper with thick major division lines and thin minor lines.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "bgColor", "type": "color", "default": "#f0f0f7"},
+    {"name": "lineColor", "type": "color", "default": "#a3c4f5"},
+    {"name": "majorDivisions", "type": "float", "default": 3, "min": 0, "max": 16},
+    {"name": "minorHDivisions", "type": "float", "default": 2, "min": 0, "max": 8},
+    {"name": "minorVDivisions", "type": "float", "default": 2, "min": 0, "max": 8},
+    {"name": "majorDivisionLineWidth", "type": "float", "default": 3, "min": 1, "max": 5},
+    {"name": "square", "type": "bool", "default": true}
+  ]
+} */
+const float MINOR_LINE_WIDTH = 1.0;   // pixels
+
+vec4 render(vec2 uv){
+  vec2 loc = vec2(gl_FragCoord.x, RES.y - gl_FragCoord.y);   // pixels from the top-left corner
+  vec2 division = square ? vec2(max(RES.x, RES.y)) : RES;
+  division = (division - majorDivisionLineWidth) / (1.0 + floor(majorDivisions));
+
+  vec2 major = mod(loc, division);
+  bool line = major.x < majorDivisionLineWidth || major.y < majorDivisionLineWidth;
+  // minor lines (any non-zero value enables them, as in ISF)
+  if (minorHDivisions > 0.0) line = line || mod(loc.x, division.x / (1.0 + floor(minorHDivisions))) < MINOR_LINE_WIDTH;
+  if (minorVDivisions > 0.0) line = line || mod(loc.y, division.y / (1.0 + floor(minorVDivisions))) < MINOR_LINE_WIDTH;
+  return vec4(line ? lineColor : bgColor, 1.0);
+}

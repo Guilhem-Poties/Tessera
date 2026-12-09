@@ -211,10 +211,13 @@ std::string Runtime::shaderError(const Document& doc, const Uid& shaderUid) {
     return p ? p->error : "Shader source not found";
 }
 
-void Runtime::setInput(Program& prog, const std::string& uniform, const ParamDecl& d, const LiveValue& v, int& unit) {
+void Runtime::setInput(Program& prog, const std::string& uniform, const ParamDecl& d, const LiveValue& v, int& unit, float time) {
     GLint l = prog.loc(uniform);
     switch (d.type) {
         case ParamType::Float: glUniform1f(l, toNumber(v)); break;
+        case ParamType::Time:
+            glUniform1f(l, std::holds_alternative<std::monostate>(v) ? time : toNumber(v));
+            break;
         case ParamType::Choice: {
             auto i = std::get_if<int>(&v);
             glUniform1i(l, i ? *i : (int)toNumber(v));
@@ -264,7 +267,7 @@ bool Runtime::runShader(const Document& doc, const Uid& shaderUid, gl::Fbo& targ
     glUniform1f(prog->loc("TIME"), time);
     glUniform2f(prog->loc("RES"), (float)target.w, (float)target.h);
     int unit = 0;
-    for (const ParamDecl& d : info->inputs) setInput(*prog, d.name, d, input(d), unit);
+    for (const ParamDecl& d : info->inputs) setInput(*prog, d.name, d, input(d), unit, time);
     gl::drawFullscreen();
     glActiveTexture(GL_TEXTURE0);
     ++passes;

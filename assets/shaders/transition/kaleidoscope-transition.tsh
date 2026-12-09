@@ -1,0 +1,26 @@
+/* @tessera {
+  "label": "Kaleidoscope Transition", "category": "Transition",
+  "description": "Folds both images into a spinning kaleidoscope that peaks halfway.",
+  "credit": "nwoeanhinnogaehr, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "power", "type": "float", "default": 1.5, "min": 0, "max": 5},
+    {"name": "speed", "type": "float", "default": 1, "min": 0, "max": 1},
+    {"name": "angle", "type": "float", "default": 1, "min": 0, "max": 1}
+  ]
+} */
+vec4 render(vec2 uv){
+  float t = pow(max(progress, 1e-6), power) * speed;   // max(): pow(0, 0) is undefined
+  vec2 p = uv - 0.5;
+  for (int i = 0; i < 7; i++){
+    float s = sin(t), c = cos(t);
+    p = vec2(s * p.x + c * p.y, s * p.y - c * p.x);
+    t += angle;
+    p = abs(mod(p, 2.0) - 1.0);
+  }
+  return mix(mix(texture(from, uv), texture(to, uv), progress),
+             mix(texture(from, p), texture(to, p), progress),
+             1.0 - 2.0 * abs(progress - 0.5));
+}

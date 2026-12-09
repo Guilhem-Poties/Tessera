@@ -1,0 +1,19 @@
+/* @tessera {
+  "label": "Trio Tone", "category": "Color",
+  "description": "Maps luminance onto a black, dark, mid, bright colour ramp.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "darkColor", "type": "color", "default": "#002aff"},
+    {"name": "midColor", "type": "color", "default": "#00ff00"},
+    {"name": "brightColor", "type": "color", "default": "#ff0000"}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec4 c = unpremul(texture(image, uv));
+  float l = luma(c.rgb);
+  vec3 col = l > 0.66 ? mix(midColor, brightColor, (l - 0.66) / 0.33)
+           : l > 0.33 ? mix(darkColor, midColor, (l - 0.33) / 0.33)
+           : darkColor * (l / 0.33);
+  return premul(vec4(clamp(col, 0.0, 1.0), c.a));
+}

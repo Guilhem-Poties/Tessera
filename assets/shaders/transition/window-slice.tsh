@@ -1,0 +1,17 @@
+/* @tessera {
+  "label": "Window Slice", "category": "Transition",
+  "description": "Opens the next image through vertical slats that widen from left to right.",
+  "credit": "gre, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "count", "type": "float", "default": 10, "min": 0, "max": 100},
+    {"name": "smoothness", "type": "float", "default": 0.5, "min": 0, "max": 1}
+  ]
+} */
+vec4 render(vec2 uv){
+  float s = max(smoothness, 1e-5);   // smoothstep with equal edges is undefined
+  float pr = smoothstep(-s, 0.0, uv.x - progress * (1.0 + smoothness));
+  return pr <= fract(count * uv.x) ? texture(to, uv) : texture(from, uv);
+}

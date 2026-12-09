@@ -1,0 +1,39 @@
+/* @tessera {
+  "label": "Vertex Manipulator", "category": "Distortion",
+  "description": "Moves the corners of the image to the given positions without perspective correction.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "topleftX", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "topleftY", "type": "float", "default": 1, "min": 0, "max": 1},
+    {"name": "bottomleftX", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "bottomleftY", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "toprightX", "type": "float", "default": 1, "min": 0, "max": 1},
+    {"name": "toprightY", "type": "float", "default": 1, "min": 0, "max": 1},
+    {"name": "bottomrightX", "type": "float", "default": 1, "min": 0, "max": 1},
+    {"name": "bottomrightY", "type": "float", "default": 0, "min": 0, "max": 1}
+  ]
+} */
+// The ISF version moves the four vertices of the quad (drawn as two triangles split along
+// the top-left / bottom-right diagonal) and lets the GPU interpolate the texture coordinates.
+// Here each pixel inverts that affine mapping instead.
+
+// Coordinates (s, t) of p in the frame o + s * e1 + t * e2; (-1, -1) if the triangle is flat.
+vec2 triCoords(vec2 p, vec2 o, vec2 e1, vec2 e2){
+  float det = e1.x * e2.y - e1.y * e2.x;
+  if (abs(det) < 1e-8) return vec2(-1.0);
+  vec2 d = p - o;
+  return vec2(d.x * e2.y - d.y * e2.x, e1.x * d.y - e1.y * d.x) / det;
+}
+bool inTriangle(vec2 st){ return st.x >= 0.0 && st.y >= 0.0 && st.x + st.y <= 1.0; }
+
+vec4 render(vec2 uv){
+  vec2 tl = vec2(topleftX, topleftY), bl = vec2(bottomleftX, bottomleftY);
+  vec2 tr = vec2(toprightX, toprightY), br = vec2(bottomrightX, bottomrightY);
+  // the top-right triangle is drawn last, so it wins where the two overlap
+  vec2 st = triCoords(uv, tr, tl - tr, br - tr);
+  if (inTriangle(st)) return texture(image, 1.0 - st);
+  st = triCoords(uv, bl, br - bl, tl - bl);
+  if (inTriangle(st)) return texture(image, st);
+  return vec4(0.0);
+}

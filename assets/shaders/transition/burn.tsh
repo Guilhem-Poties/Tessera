@@ -1,0 +1,17 @@
+/* @tessera {
+  "label": "Burn", "category": "Transition",
+  "description": "Crossfades through a flash of the chosen colour, strongest halfway.",
+  "credit": "gre, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "color", "type": "color", "default": "#ffffff"}
+  ]
+} */
+vec4 render(vec2 uv){
+  // mix(from + p*c, to + (1-p)*c, p) == mix(from, to, p) + 2p(1-p)*c
+  // (clamped: the added colour and alpha would otherwise exceed 1, as ISF's 8-bit output clipped them)
+  return clamp(mix(texture(from, uv), texture(to, uv), progress)
+               + 2.0 * progress * (1.0 - progress) * vec4(color, 1.0), 0.0, 1.0);
+}

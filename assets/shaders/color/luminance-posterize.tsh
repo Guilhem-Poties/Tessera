@@ -1,0 +1,16 @@
+/* @tessera {
+  "label": "Luminance Posterize", "category": "Color",
+  "description": "Posterizes the brightness (HSV value) into a number of levels, keeping hue and saturation.",
+  "credit": "by zoidberg (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "levels", "type": "float", "default": 30, "min": 2, "max": 30}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec4 c = unpremul(texture(image, uv));
+  vec3 hsv = rgb2hsv(c.rgb);
+  // the top step is capped at levels-1 so full brightness maps to 1, not above it
+  hsv.z = min(floor(hsv.z * levels), levels - 1.0) / (levels - 1.0);
+  return premul(vec4(hsv2rgb(hsv), c.a));
+}

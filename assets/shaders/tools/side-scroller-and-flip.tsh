@@ -1,0 +1,19 @@
+/* @tessera {
+  "label": "Side Scroller and Flip", "category": "Tools",
+  "description": "Scrolls the image horizontally and vertically with wrap-around, optionally mirroring the wrapped copy.",
+  "credit": "by Brian Chasalow (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "slide", "type": "float", "default": 0, "min": 0, "max": 2},
+    {"name": "shift", "type": "float", "default": 0, "min": 0, "max": 2},
+    {"name": "mirrorHorizontal", "type": "bool", "default": true},
+    {"name": "mirrorVertical", "type": "bool", "default": true}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec2 p = uv + vec2(slide, shift);
+  vec2 m = fract(p);
+  // The second copy (1 <= p <= 2) is mirrored on the enabled axes.
+  vec2 flip = vec2(mirrorHorizontal, mirrorVertical) * step(1.0, p) * step(p, vec2(2.0));
+  return texture(image, mix(m, 1.0 - m, flip));
+}

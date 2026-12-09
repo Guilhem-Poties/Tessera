@@ -32,6 +32,12 @@ Command-line options: `--open <project dir>`, `--time <seconds>`, `--play`, and
 window (handy for CI or bug reports), and `--no-fuse` to render every shader
 node as its own pass (see *Pass fusion*).
 
+Shader tools, which open no UI (on a machine without a display, run them under `xvfb-run -a`):
+`--check-shaders [<filter> | <file.tsh or folder>]` compiles the built-in shaders (or `.tsh`
+files on disk) and exits non-zero on an error, and
+`--render-shader <tessera://shaders/… or file.tsh> <out.png> [--time <s>] [--progress <p>]`
+renders one shader with its default values onto the test card.
+
 ### Libraries
 
 | Library | Use | How it's added |

@@ -1,0 +1,35 @@
+/* @tessera {
+  "label": "Doom Screen", "category": "Transition",
+  "description": "Melts the first image down in columns, like the Doom screen wipe.",
+  "credit": "Zeh Fernando, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "frequency", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "noise", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "bars", "type": "float", "default": 50, "min": 0, "max": 100},
+    {"name": "dripScale", "type": "float", "default": 0.5, "min": 0, "max": 1},
+    {"name": "amplitude", "type": "float", "default": 2, "min": 0, "max": 10}
+  ]
+} */
+// bars: number of columns. frequency: speed variation across columns.
+// noise: extra random speed variation (0 = none, 1 = only noise).
+// dripScale: how much the middle columns run first (0 = flat, 1 = curved drip).
+// amplitude: how much faster than the slowest column the others may fall.
+
+float rand(float n){ return fract(mod(n * 67123.313, 12.0) * sin(n * 10.3) * cos(n)); }
+
+float wave(float n){
+  float fn = n * frequency * 0.1 * bars;
+  return cos(fn * 0.5) * cos(fn * 0.13) * sin((fn + 10.0) * 0.3) / 2.0 + 0.5;
+}
+
+float drip(float n){ return sin(n / max(bars - 1.0, 0.001) * 3.141592) * dripScale; }
+
+vec4 render(vec2 uv){
+  float bar = float(int(uv.x * bars));
+  float pos = mix(wave(bar), rand(bar), noise) + drip(bar);
+  float phase = progress * (1.0 + pos * amplitude);
+  return phase + uv.y < 1.0 ? texture(from, vec2(uv.x, uv.y + phase)) : texture(to, uv);
+}

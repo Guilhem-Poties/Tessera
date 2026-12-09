@@ -1,0 +1,13 @@
+/* @tessera {
+  "label": "Fade", "category": "Transition",
+  "description": "Crossfades from one image to the other.",
+  "credit": "gre, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1}
+  ]
+} */
+vec4 render(vec2 uv){
+  return mix(texture(from, uv), texture(to, uv), progress);
+}

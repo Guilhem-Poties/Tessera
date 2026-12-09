@@ -1,0 +1,36 @@
+/* @tessera {
+  "label": "Random Noise", "category": "Generator",
+  "description": "Blocky random noise: a grid of cells with random colours, optionally re-rolled every frame.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "seed", "type": "float", "default": 0.5, "min": 0.01, "max": 1},
+    {"name": "cellCountWidth", "type": "float", "default": 0.071, "min": 0, "max": 1},
+    {"name": "cellCountHeight", "type": "float", "default": 0.071, "min": 0, "max": 1},
+    {"name": "threshold", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "useTime", "type": "bool", "default": true},
+    {"name": "colorMode", "type": "choice", "options": ["B&W", "Alpha", "RGB", "RGBA"], "default": "RGB"},
+    {"name": "time", "type": "time"}
+  ]
+} */
+float rand(vec2 co){ return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
+
+vec4 render(vec2 uv){
+  float s = useTime ? max(mod(seed * time, 1.0), 0.01) : seed;
+
+  // the counts are normalised: 0..1 maps to the original 1..100 whole cells
+  float cols = round(mix(1.0, 100.0, cellCountWidth));
+  float rows = round(mix(1.0, 100.0, cellCountHeight));
+  float count = rows * cols;
+
+  // send this cell to another, random cell id
+  float region = cols * floor(uv.x * cols) + floor(uv.y * rows);
+  float id = floor(count * clamp(rand(vec2(region / count, s)), 0.0, 1.0));
+
+  float val = rand(vec2(id, s));
+  if (val < threshold) return vec4(0.0);
+  if (colorMode == 0) return vec4(1.0);
+  if (colorMode == 1) return vec4(val);                       // white at alpha val, premultiplied
+  vec3 rgb = vec3(rand(vec2(id + 0.1542, s)), rand(vec2(id + 0.0835, s)), rand(vec2(id + 0.2547, s)));
+  float a = colorMode == 2 ? 1.0 : val;
+  return vec4(rgb * a, a);
+}

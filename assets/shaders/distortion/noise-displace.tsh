@@ -1,0 +1,25 @@
+/* @tessera {
+  "label": "Noise Displace", "category": "Distortion",
+  "description": "Displaces the image randomly, in rows and columns that change over time.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "displaceX", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "displaceY", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "detailX", "type": "float", "default": 0.1, "min": 0, "max": 1},
+    {"name": "detailY", "type": "float", "default": 0.1, "min": 0, "max": 1},
+    {"name": "updateTime", "type": "float", "default": 0.01, "min": 0, "max": 0.1},
+    {"name": "time", "type": "time"}
+  ]
+} */
+float rand(vec2 co){ return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
+
+vec4 render(vec2 uv){
+  // updateTime is the hold time of each random pattern (0 = change continuously)
+  float t = updateTime == 0.0 ? time : floor(time / updateTime);
+  vec2 cell = fract(uv * vec2(detailX, detailY));
+  // horizontal shift varies per row, vertical shift per column
+  vec2 wave = vec2(rand(vec2(cell.y, t + 1.0)), rand(vec2(cell.x, t))) - 0.5;
+  // displace is normalised: 0..1 maps back to the original 0..0.1 of the frame
+  return texture(image, uv + wave * vec2(displaceX, displaceY) * 0.1);
+}

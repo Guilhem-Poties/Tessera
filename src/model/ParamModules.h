@@ -85,6 +85,18 @@ public:
     int drawWidget(const char* label, const ParamDecl& decl, Value& value, bool readOnly) const override;
 };
 
+// Not stored: the runtime feeds the graph time unless the input is linked.
+class TimeModule final : public ParamModule {
+public:
+    ParamType type() const override { return ParamType::Time; }
+    Value defaultValue(const ParamDecl& decl) const override;
+    nlohmann::json save(const Value& value) const override;
+    Value load(const nlohmann::json& json) const override;
+    std::string glslUniform(const std::string& name) const override;
+    std::string describe(const Value& value, const ParamDecl& decl) const override;
+    int drawWidget(const char* label, const ParamDecl& decl, Value& value, bool readOnly) const override;
+};
+
 class AnyModule final : public ParamModule {
 public:
     ParamType type() const override { return ParamType::Any; }

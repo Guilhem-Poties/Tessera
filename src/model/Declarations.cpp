@@ -30,6 +30,11 @@ bool isFilterShader(const Document& doc, const Uid& shaderUid) {
     return info && info->ok && info->role == ShaderRole::Filter;
 }
 
+bool isTransitionShader(const Document& doc, const Uid& shaderUid) {
+    const ShaderInfo* info = shaderInfo(doc, shaderUid);
+    return info && info->ok && info->role == ShaderRole::Transition;
+}
+
 std::vector<ParamDecl> nodeTypeDecls(const Document& doc, const Uid& nodeTypeUid) {
     const Model& m = doc.model;
     const NodeType* type = m.nodeTypes.find(nodeTypeUid);
@@ -68,8 +73,11 @@ std::vector<ParamDecl> nodeTypeDecls(const Document& doc, const Uid& nodeTypeUid
 std::vector<ParamDecl> shaderSettingDecls(const Document& doc, const Uid& shaderUid) {
     std::vector<ParamDecl> decls;
     if (const ShaderInfo* info = shaderInfo(doc, shaderUid); info && info->ok)
-        for (const ParamDecl& d : info->inputs)
-            if (!(d.type == ParamType::Texture && d.name == "image")) decls.push_back(d);
+        for (const ParamDecl& d : info->inputs) {
+            if (d.type == ParamType::Texture) continue;
+            if (info->role == ShaderRole::Transition && d.name == "progress") continue;
+            decls.push_back(d);
+        }
     return decls;
 }
 

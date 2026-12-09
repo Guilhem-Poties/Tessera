@@ -1,0 +1,38 @@
+/* @tessera {
+  "label": "Triangles", "category": "Stylise",
+  "description": "Turns the image into a mosaic of flat-coloured triangles.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "triangleCountWidth", "type": "float", "default": 0.061, "min": 0, "max": 1},
+    {"name": "triangleCountHeight", "type": "float", "default": 0.061, "min": 0, "max": 1},
+    {"name": "style", "type": "choice", "options": ["Squared", "Diamond"], "default": "Squared"}
+  ]
+} */
+vec4 render(vec2 uv){
+  // the counts are normalised: 0..1 maps to the original 2..100 whole cells
+  vec2 count = round(mix(vec2(2.0), vec2(100.0), vec2(triangleCountWidth, triangleCountHeight)));
+  vec2 cell = 1.0 / count;
+  vec2 lo = floor(uv * count) * cell;
+  vec2 hi = min(ceil(uv * count) * cell, 1.0);
+  vec2 f = (uv - lo) * count;                     // position inside the cell, 0..1
+  vec4 center = texture(image, lo + 0.5 * cell);
+
+  // Each triangle takes the average of its corners and the cell centre.
+  vec2 a, b;
+  if (style == 0){                                // two right triangles per cell
+    if (f.x < f.y){
+      vec4 left = 0.5 * (texture(image, lo) + texture(image, vec2(lo.x, hi.y)));
+      return (left + texture(image, hi) + center) / 3.0;
+    }
+    vec4 right = 0.5 * (texture(image, vec2(hi.x, lo.y)) + texture(image, hi));
+    return (right + texture(image, lo) + center) / 3.0;
+  }
+  // four triangles per cell (diamond)
+  bool belowDiag = f.x > f.y, belowAnti = f.x < 1.0 - f.y;
+  if (belowDiag && belowAnti)        { a = lo;               b = vec2(hi.x, lo.y); }   // bottom
+  else if (!belowDiag && belowAnti)  { a = lo;               b = vec2(lo.x, hi.y); }   // left
+  else if (!belowAnti && !belowDiag) { a = vec2(lo.x, hi.y); b = hi; }                 // top
+  else                               { a = vec2(hi.x, lo.y); b = hi; }                 // right
+  return (texture(image, a) + texture(image, b) + center) / 3.0;
+}

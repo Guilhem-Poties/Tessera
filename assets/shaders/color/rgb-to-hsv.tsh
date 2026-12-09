@@ -1,0 +1,12 @@
+/* @tessera {
+  "label": "RGB to HSV", "category": "Color",
+  "description": "Outputs the hue, saturation and value of each pixel in the red, green and blue channels.",
+  "credit": "by zoidberg (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec4 c = unpremul(texture(image, uv));
+  return premul(vec4(rgb2hsv(c.rgb), c.a));
+}

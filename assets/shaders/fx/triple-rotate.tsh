@@ -1,0 +1,34 @@
+/* @tessera {
+  "label": "Triple Rotate", "category": "FX",
+  "description": "Rotates concentric rings of the image by different angles.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "angle1", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "angle2", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "angle3", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "angle4", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "radius1", "type": "float", "default": 0.15, "min": 0, "max": 1},
+    {"name": "radius2", "type": "float", "default": 0.15, "min": 0, "max": 1},
+    {"name": "radius3", "type": "float", "default": 0.15, "min": 0, "max": 1}
+  ]
+} */
+vec4 render(vec2 uv){
+  // offset from the centre in pixels, so rings stay circular
+  vec2 p = (uv - 0.5) * RES;
+  float r = length(p);
+  float minSide = min(RES.x, RES.y);
+
+  // ring boundaries grow outward (radii are >= 0), so later tests override earlier ones
+  float angle = angle1;
+  if (r > radius1 * minSide) angle = angle2;
+  if (r > (radius1 + radius2) * minSide) angle = angle3;
+  if (r > (radius1 + radius2 + radius3) * minSide) angle = angle4;
+
+  float a = 6.28318530718 * angle;
+  float c = cos(a), s = sin(a);
+  vec2 loc = mat2(c, s, -s, c) * p / RES + 0.5;
+
+  if (any(lessThan(loc, vec2(0.0))) || any(greaterThan(loc, vec2(1.0)))) return vec4(0.0);
+  return texture(image, loc);
+}

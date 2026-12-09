@@ -1,0 +1,31 @@
+/* @tessera {
+  "label": "Truchet Tile", "category": "Stylise",
+  "description": "Generates a random two-colour Truchet tile pattern of diagonal triangles or lines.",
+  "credit": "pjkarlik (adapted from github.com/pjkarlik/TruchetTiles), ported to Tessera",
+  "inputs": [
+    {"name": "tileCount", "type": "float", "default": 10, "min": 1, "max": 50},
+    {"name": "nSeed", "type": "float", "default": 0.35, "min": 0, "max": 1},
+    {"name": "color1", "type": "color", "default": "#ffffff"},
+    {"name": "color2", "type": "color", "default": "#000000"},
+    {"name": "lineMode", "type": "bool", "default": false}
+  ]
+} */
+float goldNoise(vec2 coord, float seed){
+  const float phi = 0.161803398874989;   // golden ratio / 10 (as in the original)
+  const float pi2 = 0.314159265358979;   // pi / 10
+  const float sq2 = 14142.1356237309;    // sqrt(2) * 10000
+  return fract(sin(dot(coord * (seed + phi), vec2(phi, pi2))) * sq2);
+}
+
+vec4 render(vec2 uv){
+  vec2 p = (gl_FragCoord.xy - 0.5 * RES) / min(RES.x, RES.y) * tileCount;
+  vec2 f = fract(p);
+  float n = goldNoise(floor(p), nSeed);
+  // One of four diagonal orientations per tile.
+  float df = n <= 0.25 ? f.x - f.y
+           : n <= 0.5  ? 1.0 - f.y - f.x
+           : n <= 0.75 ? f.y - f.x
+           :             f.y - 1.0 + f.x;
+  bool first = df <= -0.02 || (lineMode && df >= 0.04);
+  return vec4(first ? color1 : color2, 1.0);
+}

@@ -538,7 +538,7 @@ void drawCanvas(App& app, const Uid& graphUid) {
                         dl->AddRectFilled(c0, ImVec2(c0.x + s, c0.y + s), ImGui::ColorConvertFloat4ToU32(ImVec4(it->r, it->g, it->b, 1)), 2 * z);
                         x -= 3 * z;
                     }
-                } else if (d.type == ParamType::Label) {
+                } else if (d.type == ParamType::Label || d.type == ParamType::Time) {
                     std::string s = moduleFor(d.type).describe(p->value, d);
                     float tw = textWidth(fonts().regular, fs, s);
                     text(fonts().regular, fs, ImVec2(right - tw, ty), color::kTextDim, s);

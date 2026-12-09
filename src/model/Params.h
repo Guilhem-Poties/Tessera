@@ -10,7 +10,9 @@
 namespace tessera {
 
 // Parameter types (architecture section 4). Each one is a reusable module.
-enum class ParamType { Float, Choice, Bool, Color, ColorList, Texture, Label, Any };
+// `time` is a float that follows the graph time (the clip time on the
+// timeline) unless something is linked into it.
+enum class ParamType { Float, Choice, Bool, Color, ColorList, Texture, Label, Time, Any };
 
 const char* toString(ParamType type);
 ParamType paramTypeFromString(const std::string& text);   // Float on unknown input
@@ -18,7 +20,7 @@ ParamType paramTypeFromString(const std::string& text);   // Float on unknown in
 using ColorList = std::vector<Color>;   // up to 4 colors
 
 // Stored parameter value. Textures are runtime handles and never stored, so
-// `texture` and `any` parameters hold std::monostate.
+// `texture`, `time` and `any` parameters hold std::monostate.
 using Value = std::variant<std::monostate, float, int, bool, Color, ColorList, std::string>;
 
 // A parameter declaration: range, options and default. Never stored in the

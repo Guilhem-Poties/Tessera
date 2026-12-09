@@ -214,7 +214,7 @@ void Runtime::runFused(const Document& doc, FusedGroup& group, gl::Fbo& target, 
                 continue;
             }
             auto it = in.find(d.name);
-            setInput(prog, fusion::uniformName(i, d.name), d, it == in.end() ? LiveValue{} : it->second, unit);
+            setInput(prog, fusion::uniformName(i, d.name), d, it == in.end() ? LiveValue{} : it->second, unit, time);
         }
     }
     gl::drawFullscreen();

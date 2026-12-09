@@ -1,0 +1,17 @@
+/* @tessera {
+  "label": "Polar Function", "category": "Transition",
+  "description": "Reveals the next image inside a growing flower-shaped curve.",
+  "credit": "Fernando Kuteken, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "segments", "type": "float", "default": 5, "min": 0, "max": 10}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec2 d = uv - 0.5;
+  float angle = atan(d.y, d.x) - 1.5707963;
+  float radius = (cos(segments * angle) + 4.0) / 4.0;
+  return length(d) >= radius * progress ? texture(from, uv) : texture(to, uv);
+}

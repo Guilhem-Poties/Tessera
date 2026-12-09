@@ -234,11 +234,16 @@ void inspectClip(App& app, const Uid& uid) {
     Model& m = app.doc.model;
     Clip* c = m.clips.find(uid);
     Kind kind = m.kindOf(c->sourceUid);
-    bool effectClip = kind == Kind::Shader && isFilterShader(app.doc, c->sourceUid);
+    // Effect and transition clips have no effect chain of their own.
+    bool effectClip = kind == Kind::Shader && (isFilterShader(app.doc, c->sourceUid) || isTransitionShader(app.doc, c->sourceUid));
     Badge badge{color::kClipGraph, icon::kWorkflow};
     const char* noun = "Graph clip";
     if (kind == Kind::Media) { badge = {color::kClipMedia, icon::kVideo}; noun = "Media clip"; }
-    else if (effectClip) { badge = {color::kClipEffect, icon::kWandSparkles}; noun = "Effect clip"; }
+    else if (kind == Kind::Shader && isTransitionShader(app.doc, c->sourceUid)) {
+        badge = {color::kClipTransition, icon::kChevronsLeftRight};
+        noun = "Transition clip";
+    }
+    else if (isFilterShader(app.doc, c->sourceUid)) { badge = {color::kClipEffect, icon::kWandSparkles}; noun = "Effect clip"; }
     else if (kind == Kind::Shader) { badge = {color::kClipGenerator, icon::kSparkles}; noun = "Generator clip"; }
     header(app, badge, m.displayName(c->sourceUid), std::string(noun) + " \xc2\xb7 " + m.displayName(c->trackUid));
 

@@ -1,0 +1,19 @@
+/* @tessera {
+  "label": "Color Invert", "category": "Color",
+  "description": "Inverts the chosen channels, blended with the original by value.",
+  "credit": "by zoidberg (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "value", "type": "float", "default": 1, "min": 0, "max": 1},
+    {"name": "r", "type": "bool", "default": true},
+    {"name": "g", "type": "bool", "default": true},
+    {"name": "b", "type": "bool", "default": true},
+    {"name": "a", "type": "bool", "default": false}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec4 c = unpremul(texture(image, uv));
+  vec4 inv = mix(c, 1.0 - c, vec4(r, g, b, a));
+  // value fades the colour inversion only; the alpha inversion is all or nothing
+  return premul(vec4(mix(c.rgb, inv.rgb, value), inv.a));
+}

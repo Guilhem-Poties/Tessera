@@ -1,0 +1,37 @@
+/* @tessera {
+  "label": "Kuwahara", "category": "Stylise",
+  "description": "Painterly Kuwahara filter: each pixel takes the mean colour of its least varied neighbouring quadrant.",
+  "credit": "ISF (no author credited), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "intensity", "type": "float", "default": 3, "min": 1, "max": 5}
+  ]
+} */
+vec4 render(vec2 uv){
+  // Window size follows the image size; forced odd, at least 3.
+  int w = int(max(3.0, floor(min(RES.x, RES.y) * floor(intensity) / 128.0))) | 1;
+  int r = w / 2;
+  int q = r + 1;   // quadrant side; quadrants overlap on the centre row and column
+  vec2 texel = 1.0 / RES;
+  float inv = 1.0 / float(q * q);
+
+  vec3 best = vec3(0.0);
+  float bestVar = 1e20;
+  for (int k = 0; k < 4; k++){
+    // Quadrant order: bottom-left, bottom-right, top-left, top-right (ties keep the first).
+    ivec2 o = ivec2((k & 1) == 1 ? 0 : -r, k >= 2 ? 0 : -r);
+    vec3 sum = vec3(0.0);
+    float sv = 0.0, sv2 = 0.0;
+    for (int y = 0; y < q; y++){
+      for (int x = 0; x < q; x++){
+        vec3 c = texture(image, uv + vec2(o + ivec2(x, y)) * texel).rgb;
+        float v = max(c.r, max(c.g, c.b));   // HSV value
+        sum += c; sv += v; sv2 += v * v;
+      }
+    }
+    float mv = sv * inv;
+    float var = max(sv2 * inv - mv * mv, 0.0);
+    if (var < bestVar){ bestVar = var; best = sum * inv; }
+  }
+  return vec4(best, 1.0);
+}

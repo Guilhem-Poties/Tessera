@@ -1,0 +1,26 @@
+/* @tessera {
+  "label": "Poly Star", "category": "Generator",
+  "description": "A star with any number of points and adjustable bulge, on a transparent background.",
+  "credit": "ISF, ported to Tessera",
+  "inputs": [
+    {"name": "pointCount", "type": "float", "default": 5, "min": 3, "max": 20},
+    {"name": "bulge", "type": "float", "default": 5, "min": 0, "max": 10},
+    {"name": "pointRadiusInside", "type": "float", "default": 0.1, "min": 0, "max": 1},
+    {"name": "pointRadiusOutside", "type": "float", "default": 0.1, "min": 0, "max": 1},
+    {"name": "pointRotation", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "starColor", "type": "color", "default": "#ffffff"}
+  ]
+} */
+const float PI = 3.14159265359;
+
+vec4 render(vec2 uv){
+  vec2 d = (uv - 0.5) * RES;
+  float r = length(d) / max(RES.x, RES.y);
+  float angleInc = 1.0 / floor(pointCount);
+  float a = (atan(d.y, d.x) + PI) / (2.0 * PI) + pointRotation;
+  float at = mod(a, angleInc) / angleInc;      // 0..1 across one point
+  float starness = 10.0 - bulge;
+  // the edge rises towards both ends of the sector (ISF tested at and 1 - at separately)
+  float rd = pointRadiusOutside * pow(max(at, 1.0 - at), starness) + pointRadiusInside;
+  return vec4(starColor, 1.0) * float(r < rd);
+}

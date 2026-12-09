@@ -1,0 +1,34 @@
+/* @tessera {
+  "label": "Glitch Displace", "category": "Transition",
+  "description": "Each image displaces the other by its own colours, through a grey glitch, while they swap.",
+  "credit": "Matt DesLauriers, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1}
+  ]
+} */
+// Offsets uv by the image's red/green channels.
+vec2 displace(vec4 tex, vec2 uv, float dotDepth, float textureDepth, float strength){
+  return uv + strength * (tex.xy * (dotDepth - textureDepth) + textureDepth * dotDepth);
+}
+
+float ease1(float t){   // exponential in-out
+  return t == 0.0 || t == 1.0 ? t
+       : t < 0.5 ? 0.5 * pow(2.0, 20.0 * t - 10.0)
+                 : 1.0 - 0.5 * pow(2.0, 10.0 - 20.0 * t);
+}
+float ease2(float t){ return t == 1.0 ? t : 1.0 - pow(2.0, -10.0 * t); }   // exponential out
+
+vec4 render(vec2 uv){
+  vec4 color1 = texture(from, uv);
+  vec4 color2 = texture(to, uv);
+  float val = ease1(progress);
+  vec4 dColor1 = texture(to, displace(color1, uv, 0.33, 0.7, 1.0 - val));
+  vec4 dColor2 = texture(from, displace(color2, uv, 0.33, 0.5, ease2(progress)));
+  float gray = 2.0 * dot(min(dColor2, dColor1).rgb, vec3(0.299, 0.587, 0.114));
+  color1 = mix(color1, vec4(vec3(gray), 2.0), smoothstep(0.0, 0.5, progress));
+  color2 = mix(color2, dColor1, 1.0 - smoothstep(0.5, 1.0, progress));   // smoothstep needs edge0 < edge1
+  // the grey flash has alpha 2 in the original (clipped by ISF's 8-bit output): clamp
+  return clamp(mix(color1, color2, val), 0.0, 1.0);
+}

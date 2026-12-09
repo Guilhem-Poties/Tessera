@@ -1,0 +1,20 @@
+/* @tessera {
+  "label": "Circle Warp", "category": "Distortion",
+  "description": "Warps the image to fit in a circle by fitting the height of the image to the height of the circle.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "radius", "type": "float", "default": 0.5, "min": 0, "max": 0.5},
+    {"name": "width", "type": "float", "default": 1, "min": 0, "max": 2},
+    {"name": "resultRotation", "type": "float", "default": 0, "min": 0, "max": 1}
+  ]
+} */
+vec4 render(vec2 uv){
+  // centred, stretched by width, square aspect, then rotated
+  vec2 q = (uv - 0.5) * vec2(1.0 / max(width, 1e-6), 1.0) * RES / min(RES.x, RES.y);
+  float a = 6.2831853 * resultRotation;
+  q = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
+  if (length(q) >= radius) return vec4(0.0);
+  q.y /= 2.0 * sqrt(radius * radius - q.x * q.x);   // fit the image height to the circle
+  return texture(image, q + 0.5);
+}

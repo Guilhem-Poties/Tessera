@@ -169,6 +169,7 @@ Uid link(Document& doc, Uid from, Uid to, std::string* why) {
     // Every link runs through the converter for the input's type, or for
     // the source's type when the input is `any`.
     ParamType convType = dstType == ParamType::Any ? srcType : dstType;
+    if (convType == ParamType::Time) convType = ParamType::Float;   // a time input takes any number
     const Converter* conv = m.converterFor(convType);
     if (!conv) return fail(why, "No converter to " + std::string(toString(convType))), Uid{};
 
@@ -442,7 +443,8 @@ Uid addClip(Document& doc, const Uid& trackUid, const Uid& sourceUid, float star
     Kind k = m.kindOf(sourceUid);
     if (!m.tracks.contains(trackUid) || (k != Kind::Graph && k != Kind::Media && k != Kind::Shader)) return {};
     if (k == Kind::Shader) {
-        // A generator renders like a content clip; a filter is an effect clip.
+        // A generator renders like a content clip; a filter is an effect clip;
+        // a transition blends the clips before and after it on its track.
         const ShaderInfo* info = shaderInfo(doc, sourceUid);
         if (!info || !info->ok || info->role == ShaderRole::Mixer) return {};
     }

@@ -1,0 +1,21 @@
+/* @tessera {
+  "label": "Sharpen RGB", "category": "Stylise",
+  "description": "Laplacian sharpening with a separate strength for each colour channel.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "intensityR", "type": "float", "default": 1, "min": 0, "max": 10},
+    {"name": "intensityG", "type": "float", "default": 1, "min": 0, "max": 10},
+    {"name": "intensityB", "type": "float", "default": 1, "min": 0, "max": 10}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec4 color = texture(image, uv);
+  vec3 n = textureOffset(image, uv, ivec2(-1,  0)).rgb + textureOffset(image, uv, ivec2(1,  0)).rgb
+         + textureOffset(image, uv, ivec2( 0,  1)).rgb + textureOffset(image, uv, ivec2(0, -1)).rgb
+         + textureOffset(image, uv, ivec2(-1,  1)).rgb + textureOffset(image, uv, ivec2(1,  1)).rgb
+         + textureOffset(image, uv, ivec2(-1, -1)).rgb + textureOffset(image, uv, ivec2(1, -1)).rgb;
+  // A linear filter, so it works directly on premultiplied colour; alpha is kept.
+  vec3 rgb = color.rgb + vec3(intensityR, intensityG, intensityB) * (8.0 * color.rgb - n);
+  return vec4(clamp(rgb, 0.0, color.a), color.a);
+}

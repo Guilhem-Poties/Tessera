@@ -1,0 +1,20 @@
+/* @tessera {
+  "label": "Glitch Memories", "category": "Transition",
+  "description": "Crossfades while the red, green and blue channels jump apart and settle back.",
+  "credit": "Gunnar Roth, based on work by natewave, gl-transitions (MIT), via ISF; ported to Tessera",
+  "inputs": [
+    {"name": "from", "type": "texture"},
+    {"name": "to", "type": "texture"},
+    {"name": "progress", "type": "float", "default": 0, "min": 0, "max": 1}
+  ]
+} */
+vec4 mixAt(vec2 p){ return mix(texture(from, p), texture(to, p), progress); }
+
+vec4 render(vec2 uv){
+  // The original's per-16-unit block term is always 0 in uv space, so the
+  // jitter is the same for the whole frame.
+  vec2 uvNoise = floor(progress * vec2(1200.0, 3500.0)) / 64.0;
+  vec2 dist = progress > 0.0 ? (fract(uvNoise) - 0.5) * 0.3 * (1.0 - progress) : vec2(0.0);
+  vec4 g = mixAt(uv + dist * 0.3);
+  return vec4(mixAt(uv + dist * 0.2).r, g.g, mixAt(uv + dist * 0.5).b, g.a);
+}

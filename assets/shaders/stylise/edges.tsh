@@ -1,0 +1,35 @@
+/* @tessera {
+  "label": "Edges", "category": "Stylise",
+  "description": "Edge detection (Sobel or Prewitt): keeps the image colour only along its edges.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "intensity", "type": "float", "default": 50, "min": 0, "max": 50},
+    {"name": "threshold", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "sobel", "type": "bool", "default": true},
+    {"name": "opaque", "type": "bool", "default": true}
+  ]
+} */
+float gray(vec4 c){ c = unpremul(c); return (c.r + c.g + c.b) / 3.0; }
+
+vec4 render(vec2 uv){
+  vec4 color = unpremul(texture(image, uv));
+  float l  = gray(textureOffset(image, uv, ivec2(-1,  0)));
+  float r  = gray(textureOffset(image, uv, ivec2( 1,  0)));
+  float a  = gray(textureOffset(image, uv, ivec2( 0,  1)));
+  float b  = gray(textureOffset(image, uv, ivec2( 0, -1)));
+  float la = gray(textureOffset(image, uv, ivec2(-1,  1)));
+  float ra = gray(textureOffset(image, uv, ivec2( 1,  1)));
+  float lb = gray(textureOffset(image, uv, ivec2(-1, -1)));
+  float rb = gray(textureOffset(image, uv, ivec2( 1, -1)));
+
+  float w = sobel ? 2.0 : 1.0;   // Sobel weights the axis neighbours by 2, Prewitt by 1
+  float gx = ra + w * r + rb - la - w * l - lb;
+  float gy = la + w * a + ra - lb - w * b - rb;
+  float bright = sqrt(gx * gx + gy * gy);
+
+  float keep = step(threshold, bright);   // 0 below the threshold: black
+  vec3 rgb = color.rgb * bright * intensity * keep;
+  float alpha = opaque ? 1.0 : color.a * keep;
+  return premul(clamp(vec4(rgb, alpha), 0.0, 1.0));
+}

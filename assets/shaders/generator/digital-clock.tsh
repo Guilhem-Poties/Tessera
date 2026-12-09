@@ -1,0 +1,107 @@
+/* @tessera {
+  "label": "Digital Clock", "category": "Generator",
+  "description": "A seven-segment clock showing the time input as hours, minutes, seconds and hundredths.",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "colorInput", "type": "color", "default": "#ff9600"},
+    {"name": "backgroundColor", "type": "color", "default": "#000000"},
+    {"name": "backgroundAlpha", "type": "float", "default": 0, "min": 0, "max": 1},
+    {"name": "time", "type": "time"},
+    {"name": "minUnit", "type": "choice", "options": ["Milliseconds", "Seconds", "Minutes", "Hours"], "default": "Seconds"},
+    {"name": "numDigits", "type": "choice", "options": ["1", "2", "3", "4"], "default": "3"},
+    {"name": "clockSize", "type": "float", "default": 1, "min": 0.1, "max": 5},
+    {"name": "digitGap", "type": "float", "default": 0.05, "min": 0, "max": 0.15},
+    {"name": "offsetX", "type": "float", "default": 0, "min": -1, "max": 1},
+    {"name": "offsetY", "type": "float", "default": 0, "min": -1, "max": 1},
+    {"name": "blinkingColons", "type": "bool", "default": false}
+  ]
+} */
+const int MAX_PAIRS = 4;
+const float ZONE_WIDTH = 0.25;            // 1 / MAX_PAIRS
+
+// 7-segment geometry
+const float SEG_INNER = 0.05;
+const float SEG_OUTER = 0.15;
+const float SEG_CAP_START = 0.35;
+const float SEG_CAP_END = 0.55;
+const float DIGIT_SPACING = 0.75;
+const float DIGIT_VIEWPORT = 3.0;
+const float DIGIT_SCALE = 4.0;
+
+// Colon dots
+const float COLON_RADIUS = 0.015;
+const float COLON_Y_SPREAD = 0.03;
+
+float segment(vec2 p, bool on){
+  if (!on) return 0.0;
+  float edge = 1.0 - smoothstep(SEG_INNER, SEG_OUTER, abs(p.x));
+  float cap = 1.0 - smoothstep(SEG_CAP_START, SEG_CAP_END, abs(p.y) + abs(p.x));
+  return edge * cap;
+}
+
+//   _0_
+//  |1  2|
+//   _3_
+//  |4  5|
+//   _6_
+float digit(vec2 p, int n){
+  float s = 0.0;
+  s += segment(p.yx + vec2(-1.0, 0.0), n != 1 && n != 4);
+  s += segment(p + vec2(-0.5, -0.5), n != 1 && n != 2 && n != 3 && n != 7);
+  s += segment(p + vec2(0.5, -0.5), n != 5 && n != 6);
+  s += segment(p.yx, n != 0 && n != 1 && n != 7);
+  s += segment(p + vec2(-0.5, 0.5), n == 0 || n == 2 || n == 6 || n == 8);
+  s += segment(p + vec2(0.5, 0.5), n != 2);
+  s += segment(p.yx + vec2(1.0, 0.0), n != 1 && n != 4 && n != 7);
+  return s;
+}
+
+// Two digits; p.x > 0 is the tens digit (the x axis is mirrored).
+float drawNumber(vec2 p, int n){
+  if (abs(p.x) > 3.0 || abs(p.y) > 1.2) return 0.0;
+  if (p.x > 0.0) return digit(p - vec2(DIGIT_SPACING, 0.0), n / 10);
+  return digit(p + vec2(DIGIT_SPACING, 0.0), n % 10);
+}
+
+float colonDot(vec2 p, vec2 pos){
+  float d = distance(p, pos) / COLON_RADIUS;
+  return d > 1.0 ? 0.0 : 1.0 - d * d * d * d;
+}
+
+vec4 render(vec2 uv){
+  int pairs = numDigits + 1;
+  float stride = ZONE_WIDTH + digitGap;
+  float margin = (1.0 - (float(pairs) * ZONE_WIDTH + float(pairs - 1) * digitGap)) * 0.5;
+
+  vec2 scaled = 0.5 + (uv - 0.5) / clockSize;
+  float adjOffY = offsetY * 1.2 * RES.y / RES.x;
+  vec2 loc = vec2(scaled.x + offsetX, scaled.y - adjOffY);
+
+  // time in seconds -> hundredths, seconds, minutes, hours
+  float ms = time * 1000.0;
+  vec4 units = vec4(mod(ms, 1000.0) / 10.0, mod(ms / 1000.0, 60.0), mod(ms / 60000.0, 60.0), mod(ms / 3600000.0, 24.0));
+
+  // which digit pair (zone) this pixel is in
+  int zone = clamp(int(floor((loc.x - margin) / stride)), 0, pairs - 1);
+  int unit = minUnit + (pairs - 1 - zone);
+  int value = unit > 3 ? 0 : int(units[unit]);
+
+  // to digit space, centred on the zone
+  float zoneCenter = margin + float(zone) * stride + ZONE_WIDTH * 0.5;
+  vec2 p = vec2(1.0 - (loc.x + 0.5 - zoneCenter), loc.y);
+  p = (p * DIGIT_VIEWPORT - DIGIT_VIEWPORT * 0.5) * DIGIT_SCALE;
+  float seg = drawNumber(p, value);
+
+  // colons between the pairs
+  if (!blinkingColons || int(units.y) % 2 == 0){
+    for (int i = 1; i < MAX_PAIRS; i++){
+      if (i >= pairs) break;
+      float cx = margin + float(i) * stride - digitGap * 0.5 - offsetX;
+      seg += colonDot(scaled, vec2(cx, 0.5 + COLON_Y_SPREAD + adjOffY));
+      seg += colonDot(scaled, vec2(cx, 0.5 - COLON_Y_SPREAD + adjOffY));
+    }
+  }
+
+  if (seg > 0.0) return vec4(colorInput, 1.0) * min(seg, 1.0);
+  return vec4(backgroundColor * backgroundAlpha, backgroundAlpha);
+}

@@ -17,6 +17,7 @@ const char* toString(ParamType type) {
         case ParamType::ColorList: return "colorList";
         case ParamType::Texture: return "texture";
         case ParamType::Label: return "label";
+        case ParamType::Time: return "time";
         case ParamType::Any: return "any";
     }
     return "float";
@@ -24,7 +25,7 @@ const char* toString(ParamType type) {
 
 ParamType paramTypeFromString(const std::string& text) {
     for (ParamType t : {ParamType::Float, ParamType::Choice, ParamType::Bool, ParamType::Color,
-                        ParamType::ColorList, ParamType::Texture, ParamType::Label, ParamType::Any})
+                        ParamType::ColorList, ParamType::Texture, ParamType::Label, ParamType::Time, ParamType::Any})
         if (text == toString(t)) return t;
     return ParamType::Float;
 }
@@ -139,6 +140,13 @@ std::string LabelModule::describe(const Value& v, const ParamDecl&) const {
     return s ? *s : std::string();
 }
 
+// ── time ───────────────────────────────────────────────────
+Value TimeModule::defaultValue(const ParamDecl&) const { return std::monostate{}; }
+json TimeModule::save(const Value&) const { return nullptr; }
+Value TimeModule::load(const json&) const { return std::monostate{}; }
+std::string TimeModule::glslUniform(const std::string& n) const { return "uniform float " + n + ";"; }
+std::string TimeModule::describe(const Value&, const ParamDecl&) const { return "graph time"; }
+
 // ── any ────────────────────────────────────────────────────
 Value AnyModule::defaultValue(const ParamDecl&) const { return std::monostate{}; }
 json AnyModule::save(const Value&) const { return nullptr; }
@@ -154,6 +162,7 @@ const ParamModule& moduleFor(ParamType type) {
     static const ColorListModule list;
     static const TextureModule tex;
     static const LabelModule label;
+    static const TimeModule time;
     static const AnyModule any;
     switch (type) {
         case ParamType::Float: return f;
@@ -163,6 +172,7 @@ const ParamModule& moduleFor(ParamType type) {
         case ParamType::ColorList: return list;
         case ParamType::Texture: return tex;
         case ParamType::Label: return label;
+        case ParamType::Time: return time;
         case ParamType::Any: return any;
     }
     return f;

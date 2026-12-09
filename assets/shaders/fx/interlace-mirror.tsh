@@ -1,0 +1,17 @@
+/* @tessera {
+  "label": "Interlace Mirror", "category": "FX",
+  "description": "Mirrors every other line (and/or column) of the image, interlacing it with its reflection.",
+  "credit": "by Carter Rosenberg (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "horizontal", "type": "bool", "default": true},
+    {"name": "vertical", "type": "bool", "default": false}
+  ]
+} */
+vec4 render(vec2 uv){
+  // 1 on odd pixel columns (x) / rows (y)
+  vec2 odd = step(1.0, mod(gl_FragCoord.xy, 2.0));
+  // odd rows flip horizontally, odd columns flip vertically
+  vec2 flip = vec2(float(horizontal) * odd.y, float(vertical) * odd.x);
+  return texture(image, mix(uv, 1.0 - uv, flip));
+}

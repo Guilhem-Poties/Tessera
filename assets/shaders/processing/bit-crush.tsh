@@ -1,0 +1,15 @@
+/* @tessera {
+  "label": "Bit Crush", "category": "Processing",
+  "description": "Reduces each colour channel to 2^level steps, like a low bit-depth display.",
+  "credit": "ISF (no credit given), ported to Tessera",
+  "inputs": [
+    {"name": "image", "type": "texture"},
+    {"name": "level", "type": "float", "default": 3, "min": 2, "max": 5}
+  ]
+} */
+vec4 render(vec2 uv){
+  vec4 c = unpremul(texture(image, uv));
+  float steps = exp2(level);
+  c.rgb = floor(c.rgb * steps) / steps;
+  return premul(c);
+}

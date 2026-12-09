@@ -1,0 +1,14 @@
+/* @tessera {
+  "label": "Histogram Viewer", "category": "Tools",
+  "description": "Draws RGB histogram bars from a histogram image (one row of per-column channel heights).",
+  "credit": "by VIDVOX (ISF), ported to Tessera",
+  "inputs": [
+    {"name": "histogramImage", "type": "texture"}
+  ]
+} */
+vec4 render(vec2 uv){
+  // Bar heights are the straight-alpha channel values of the middle row.
+  vec3 h = unpremul(texture(histogramImage, vec2(uv.x, 0.5))).rgb;
+  vec3 bars = step(uv.y, h);
+  return vec4(bars, max(bars.r, max(bars.g, bars.b)));
+}
