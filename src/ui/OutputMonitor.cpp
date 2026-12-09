@@ -37,8 +37,11 @@ void drawOutputMonitor(App& app) {
         app.ed.outputWidth = sizes[current][0];
         app.ed.outputHeight = sizes[current][1];
     }
-    char passes[32];
-    std::snprintf(passes, sizeof passes, "%d passes", app.rt.passes);
+    char passes[48];
+    if (app.rt.fusedNodes > 0)
+        std::snprintf(passes, sizeof passes, "%d passes \xc2\xb7 %d fused", app.rt.passes, app.rt.fusedNodes);
+    else
+        std::snprintf(passes, sizeof passes, "%d passes", app.rt.passes);
     ImGui::SameLine(0, 12);
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (size::kField - size::kFont) * 0.5f - 1);
     TextColored(color::kTextDim, passes);

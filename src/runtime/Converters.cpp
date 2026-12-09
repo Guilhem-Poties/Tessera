@@ -79,6 +79,10 @@ LiveValue Runtime::convert(ParamType toType, const Settings& settings, const Liv
             float gain = num("gain", 1);
             auto tex = std::get_if<TexRef>(&source);
             if (tex && tex->tex && std::fabs(gain - 1.0f) < 1e-4f) return *tex;   // pass through
+            // Before binding the target: for a texture, toColor would run a
+            // readback, which binds its own framebuffer and program. Mode 0
+            // (texture source) doesn't use the colour.
+            Color c = tex ? Color{} : toColor(source);
             gl::Fbo& target = fbo(fboKey, w, h);
             target.bind();
             glUseProgram(convTexProg_);
@@ -88,7 +92,6 @@ LiveValue Runtime::convert(ParamType toType, const Settings& settings, const Liv
             glUniform1f(glGetUniformLocation(convTexProg_, "gain"), gain);
             int mode = tex ? 0 : std::holds_alternative<ColorList>(source) ? 2 : 1;
             glUniform1i(glGetUniformLocation(convTexProg_, "mode"), mode);
-            Color c = toColor(source);
             glUniform3f(glGetUniformLocation(convTexProg_, "color"), c.r, c.g, c.b);
             if (auto list = std::get_if<ColorList>(&source)) {
                 float arr[12] = {};

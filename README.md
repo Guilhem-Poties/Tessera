@@ -29,7 +29,8 @@ Without the Wayland tools, add `-DGLFW_BUILD_WAYLAND=OFF`.
 
 Command-line options: `--open <project dir>`, `--time <seconds>`, `--play`, and
 `--screenshot <file.png> [--frames <n>]` to render a few frames and save the
-window (handy for CI or bug reports).
+window (handy for CI or bug reports), and `--no-fuse` to render every shader
+node as its own pass (see *Pass fusion*).
 
 Shader tools, which open no UI (on a machine without a display, run them under `xvfb-run -a`):
 `--check-shaders [<filter> | <file.tsh or folder>]` compiles the built-in shaders (or `.tsh`
@@ -82,6 +83,8 @@ src/
              accA/accB, fx0/fx1, adj, clipsrc), graph evaluator, converters
              (incl. the 8×8 texture → value readback), compositor, media
              textures, playback (hold points, loops, cue points)
+    Fusion.*         pass fusion: merges chained shader nodes into one
+                     generated fragment shader (see "Pass fusion" below)
   ui/        App (frame loop, menus, shortcuts, dock layout) and the panels:
              ProjectPanel (Project / Library / Graphs tabs), GraphEditor,
              Output, Inspector (+ shader editor), TimelinePanel
@@ -152,6 +155,35 @@ folders, shown in the design's *Graphs* tab, are not modelled yet.
   for built-ins.
 - **Shortcuts**: Space play/pause · Delete remove selection · Ctrl+Z / Ctrl+Shift+Z
   undo/redo · Ctrl+Enter compile shader · Ctrl+S save · Ctrl+O open.
+
+## Pass fusion
+
+Each shader node normally renders into its own FBO, which the next node
+samples. On the compositor's path, the runtime fuses such chains into one
+pass. A `.tsh` body is a pure function `vec4 render(vec2 uv)`, so the
+consumer's `texture(image, p)` becomes a call to the upstream render at `p`.
+The fused shader is generated in memory and never added to the project.
+
+A link is fused when:
+- both shaders compile,
+- the source has no other consumer,
+- the link converts to texture, with its gain applied in the call,
+- the consumer samples that input exactly once, inside `render`, outside
+  loops, with two arguments (so with one sample per pixel, the fused shader
+  never does more work than the separate passes),
+- the source doesn't read `vUv` or `gl_FragCoord`, and doesn't `discard`.
+
+Every built-in filter and mixer qualifies. The fused pass reproduces the FBO
+in between: coordinates are clamped to the edge texels, and values are clamped
+to 0–1. The difference is the 8-bit rounding and bilinear filtering of that
+FBO, which the fused pass doesn't have (about 1 level in 255 on smooth
+content, more on hard edges after a warp).
+
+The fused program is rebuilt when the graph's nodes, links, converters or
+shader sources change, never when a value changes (values stay uniforms).
+If it doesn't compile, the nodes stay separate passes. Node previews still
+render every node. The Output monitor shows `N passes · M fused`,
+*View → Fuse shader passes* turns it off, and so does `--no-fuse`.
 
 ## Not in the prototype yet
 

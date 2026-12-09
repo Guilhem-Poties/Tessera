@@ -11,6 +11,7 @@
 #include <functional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <variant>
 #include <vector>
 
@@ -70,8 +71,12 @@ public:
     TexRef fit(TexRef source, gl::Fbo& target);   // letterboxes a texture into a target
 
     // ── Graph evaluation (section 7.2) ──
-    // `outputOnly` evaluates only what the Output node depends on.
+    // `outputOnly` evaluates only what the Output node depends on. It is the
+    // compositor's path, and the one where passes are fused (see Fusion.h):
+    // the full evaluation keeps one pass per node, since node previews show
+    // every node's FBO.
     TexRef evaluateGraph(const Document& doc, const Uid& graphUid, float time, bool outputOnly);
+    bool fusePasses = true;
 
     // ── Converters (section 5) ──
     LiveValue convert(ParamType toType, const Settings& settings, const LiveValue& source, const ParamDecl* target,
@@ -91,11 +96,40 @@ public:
     // with its clip time, so that previews can follow the timeline.
     std::unordered_map<Uid, float> activeGraphTimes;
 
-    int passes = 0;   // shader passes this frame
+    int passes = 0;       // shader passes this frame
+    int fusedNodes = 0;   // shader nodes that ran inside another node's pass this frame
 
 private:
+    // Fused passes of one graph, rebuilt when its structure changes (nodes,
+    // links, converters, shader sources), never when a value changes: values
+    // stay uniforms.
+    struct FusedGroup {
+        struct Member {
+            Uid node, shader;
+            std::vector<std::pair<std::string, Uid>> fused;   // texture input -> link replaced by a call
+        };
+        std::vector<Member> members;   // dependency order, the root last
+        Program program;
+    };
+    struct FusionPlan {
+        std::string signature;
+        std::vector<FusedGroup> groups;
+        std::unordered_map<Uid, size_t> groupOfRoot;   // root node -> group
+        std::unordered_set<Uid> absorbed;              // nodes drawn inside their consumer's pass
+        std::unordered_set<Uid> fusedLinks;            // links replaced by a call
+    };
+    void releasePlan(FusionPlan& plan);
+    FusionPlan& fusionPlan(const Document& doc, const Uid& graphUid, const std::vector<Uid>& order,
+                                 const std::unordered_map<Uid, const Link*>& incoming);
+    void runFused(const Document& doc, FusedGroup& group, gl::Fbo& target, float time, const Settings& rootInputs);
+    void setInput(Program& prog, const std::string& uniform, const ParamDecl& d, const LiveValue& v, int& unit, float time);
+
     void evaluateNode(const Document& doc, const Uid& nodeUid, float time, int w, int h,
                       const std::unordered_map<Uid, const Link*>& incoming, TexRef& result);
+
+    std::unordered_map<Uid, FusionPlan> plans_;     // per graph
+    FusionPlan* activePlan_ = nullptr;              // the plan of the graph being evaluated, if fused
+    std::unordered_map<Uid, Settings> fusedInputs_; // inputs of absorbed nodes, read by their root
 
     std::unordered_map<Uid, Program> programs_;
     std::unordered_map<std::string, gl::Fbo> fbos_;

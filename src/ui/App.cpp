@@ -204,6 +204,8 @@ void App::drawMenuBar() {
     }
     if (ImGui::BeginMenu("View")) {
         if (ImGui::MenuItem("Reset layout")) resetLayout = true;
+        ImGui::Separator();
+        ImGui::MenuItem("Fuse shader passes", nullptr, &rt.fusePasses);
         ImGui::EndMenu();
     }
     // Status on the right of the menu bar.

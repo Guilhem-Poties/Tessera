@@ -1,7 +1,7 @@
 // Tessera — node-based VJing interface.
 //
 //   tessera [--open <project dir or project.tessera>] [--time <seconds>] [--play]
-//           [--screenshot <file.png> [--frames <n>]] [--size <w>x<h>]
+//           [--screenshot <file.png> [--frames <n>]] [--size <w>x<h>] [--no-fuse]
 //
 // Shader tools (no UI; on a headless machine run them under xvfb-run):
 //   tessera --check-shaders [<path filter> | <file.tsh or folder on disk>]
@@ -46,6 +46,7 @@ struct Options {
     int width = 1600, height = 900;
     float time = -1;
     bool play = false;
+    bool fuse = true;
     bool checkShaders = false;
     std::string checkFilter;
     std::string renderShader, renderOut;
@@ -62,6 +63,7 @@ Options parse(int argc, char** argv) {
         else if (a == "--frames") o.frames = std::atoi(next().c_str());
         else if (a == "--time") o.time = (float)std::atof(next().c_str());
         else if (a == "--play") o.play = true;
+        else if (a == "--no-fuse") o.fuse = false;
         else if (a == "--size") std::sscanf(next().c_str(), "%dx%d", &o.width, &o.height);
         else if (a == "--progress") o.progress = (float)std::atof(next().c_str());
         else if (a == "--check-shaders") {
@@ -244,6 +246,7 @@ int main(int argc, char** argv) {
     if (!opt.open.empty()) app.openProject(opt.open);
     if (opt.time >= 0) app.ed.playhead = opt.time;
     if (opt.play) app.playback.play(app.ed);
+    app.rt.fusePasses = opt.fuse;
 
     int frame = 0;
     double last = glfwGetTime();

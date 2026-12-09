@@ -8,6 +8,7 @@
 #include "model/Operations.h"
 #include "model/Serialize.h"
 #include "model/ShaderFormat.h"
+#include "runtime/Fusion.h"
 #include "runtime/Playback.h"
 #include "runtime/Runtime.h"
 
@@ -362,6 +363,83 @@ vec4 render(vec2 uv){ return texture(from, uv); })");
     CHECK(d.model.findParam(fadeNode, "progress") && d.model.findParam(fadeNode, "progress")->linkable);
 }
 
+// Pass fusion's GLSL rewriting (the GL side needs a context, so it is not tested here).
+static void testFusion() {
+    using namespace fusion;
+    Document d = ops::newProject("t");
+    auto body = [&](const char* file) { return shaderInfo(d, builtinShader(file))->body; };
+    auto has = [](const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; };
+
+    // Tokens join back to the source.
+    std::string joined;
+    for (const Token& t : tokenize(body("tessellate.tsh"))) joined += t.text;
+    CHECK(joined == body("tessellate.tsh"));
+
+    // Every built-in sampler can become a call, every built-in can be called.
+    CHECK(canInlineInput(body("hue-shift.tsh"), "image"));
+    CHECK(canInlineInput(body("kaleidoscope.tsh"), "image"));
+    CHECK(canInlineInput(body("pixelate.tsh"), "image"));
+    CHECK(canInlineInput(body("tessellate.tsh"), "image"));
+    CHECK(canInlineInput(body("mix.tsh"), "a") && canInlineInput(body("mix.tsh"), "b"));
+    for (const char* f : {"noise.tsh", "gradient.tsh", "shapes.tsh", "plasma.tsh", "hue-shift.tsh", "mix.tsh"})
+        CHECK(canInlineSource(body(f)));
+
+    // What stays a separate pass.
+    const char* render = "vec4 render(vec2 uv){ %s }";
+    auto in = [&](const char* code) {
+        char buf[512];
+        std::snprintf(buf, sizeof buf, render, code);
+        return std::string(buf);
+    };
+    CHECK(!canInlineInput(in("vec4 c = vec4(0); for (int i = 0; i < 4; i++) c += texture(image, uv); return c;"), "image"));
+    CHECK(!canInlineInput(in("return texture(image, uv) + texture(image, uv * 0.5);"), "image"));   // two samples
+    CHECK(!canInlineInput(in("return texture(image, uv / vec2(textureSize(image, 0)));"), "image"));
+    CHECK(!canInlineInput(in("return texture(image, uv, 2.0);"), "image"));                       // bias
+    CHECK(!canInlineInput(in("return texelFetch(image, ivec2(0), 0);"), "image"));
+    CHECK(!canInlineInput("vec4 at(vec2 p){ return texture(image, p); }\n" + in("return at(uv);"), "image"));
+    CHECK(!canInlineInput("#define K 2.0\n" + in("return texture(image, uv) * K;"), "image"));
+    CHECK(!canInlineInput(in("return vec4(1);"), "image"));                                        // unused
+    CHECK(canInlineInput(in("return texture( image , vec2(uv.x, fract(uv.y * 2.0)) );"), "image"));
+    CHECK(!canInlineSource(in("return vec4(vUv, 0, 1);")));
+    CHECK(!canInlineSource(in("if (uv.x > 0.5) discard; return vec4(1);")));
+
+    // Plasma → Hue shift in one shader.
+    const ShaderInfo* plasma = shaderInfo(d, builtinShader("plasma.tsh"));
+    const ShaderInfo* hue = shaderInfo(d, builtinShader("hue-shift.tsh"));
+    std::string src = buildFusedSource({{plasma, {}}, {hue, {{"image", 0}}}});
+    CHECK(has(src, "vec4 n0_render(vec2 uv)") && has(src, "vec4 n1_render(vec2 uv)"));
+    CHECK(has(src, "uniform float n0_speed;") && has(src, "uniform float n1_hue;"));
+    CHECK(has(src, "uniform float g1_image;") && !has(src, "sampler2D"));
+    CHECK(has(src, "vec4 c = s1_image( uv);") && !has(src, "texture(image"));
+    CHECK(has(src, "fract(hsv.x + n1_hue)") && has(src, "rgb2hsv(c.a"));   // stdlib names stay
+    CHECK(has(src, "#line " + std::to_string(hue->bodyLine) + " 2\n"));
+    CHECK(has(src, "tessera_FragColor = n1_render(vUv);"));
+    CHECK(src.find("float hash21") == src.rfind("float hash21"));   // the stdlib once
+
+    // Mix of two shaders: two calls, colour lists keep their _count.
+    const ShaderInfo* gradient = shaderInfo(d, builtinShader("gradient.tsh"));
+    const ShaderInfo* mix = shaderInfo(d, builtinShader("mix.tsh"));
+    src = buildFusedSource({{gradient, {}}, {plasma, {}}, {mix, {{"a", 0}, {"b", 1}}}});
+    CHECK(has(src, "vec4 A = s2_a( uv), B = s2_b( uv);"));
+    CHECK(has(src, "n0_render(clamp(p, e, 1.0 - e))") && has(src, "n1_render(clamp(p, e, 1.0 - e))"));
+    CHECK(has(src, "uniform vec3 n0_colors[4];") && has(src, "max(n0_colors_count, 1)"));
+    CHECK(has(src, "if (n2_mode == 0)"));
+
+    // The same helper in two shaders does not collide; members and swizzles are left alone.
+    ShaderInfo a = parseTsh(R"(/* @tessera { "inputs": [{"name": "k", "type": "float"}] } */
+const float SCALE = 2.0;
+float wave(float x){ return sin(x * SCALE * k); }
+vec4 render(vec2 uv){ return vec4(wave(uv.x)); })");
+    ShaderInfo b = parseTsh(R"(/* @tessera { "inputs": [{"name": "image", "type": "texture"}] } */
+float wave(float x){ return cos(x); }
+vec4 render(vec2 uv){ vec4 c = texture(image, uv); return c.wave * wave(c.x); })");
+    CHECK(a.ok && b.ok);
+    src = buildFusedSource({{&a, {}}, {&b, {{"image", 0}}}});
+    CHECK(has(src, "const float n0_SCALE = 2.0;") && has(src, "sin(x * n0_SCALE * n0_k)"));
+    CHECK(has(src, "float n0_wave(float x)") && has(src, "float n1_wave(float x)"));
+    CHECK(has(src, "c.wave * n1_wave(c.x)") && has(src, "uv.x"));
+}
+
 int main() {
     struct Test {
         const char* name;
@@ -372,7 +450,7 @@ int main() {
         {"delete cascade", testDeleteCascade}, {"shader recompile", testShaderRecompile},
         {"json round trip", testJsonRoundTrip}, {"save and load", testSaveLoad}, {"history", testHistory},
         {"timeline ops", testTimelineOps}, {"playback", testPlayback},
-        {"timelines", testTimelines}, {"time and transitions", testTimeAndTransitions},
+        {"timelines", testTimelines}, {"time and transitions", testTimeAndTransitions}, {"fusion", testFusion},
     };
     for (const Test& t : tests) {
         int before = g_failures;
