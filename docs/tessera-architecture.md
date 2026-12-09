@@ -459,6 +459,12 @@ flowchart LR
   H -->|"builtin"| L["LFO, Value or Color: output value. Output: graph result"]
 ```
 
+**Pass fusion.** When the compositor evaluates a graph, chains of shader
+nodes are merged into one generated fragment shader. The consumer's sample of
+its input becomes a call to the upstream `render`. This is a runtime
+optimisation only: the model is unchanged, and node previews still render one
+pass per node. The README lists when a link is fused.
+
 ### 7.3 Frame loop and compositing
 
 ```mermaid
